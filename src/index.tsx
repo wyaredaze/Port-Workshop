@@ -198,6 +198,48 @@ function description(g: Game) {
           : short(norm(g.installed)) +
             (g.latest ? t(" · актуально") : t(" · ещё не проверено"));
 }
+const inputHints: Record<string, Record<string, string>> = {
+  sky: {
+    dir: "Switch 1.0.0 или 1.0.1. В папке нужны exefs/ (main, sdk, subsdk0, subsdk1) и файл romfs.bin либо папка romfs/. Обновление должно быть применено до импорта.",
+  },
+  dusk: {
+    disc: "Розничный диск GameCube или Wii, ISO или RVZ. Поддерживаются все розничные выпуски, кроме корейского диска Wii.",
+  },
+  bb: {
+    dir: "PS4 с обновлением 1.09. Выберите папку с оригинальным eboot.bin. Разработчики проверили США CUSA00900 и европейскую GOTY CUSA03173. Для других изданий проверяется исполняемый файл.",
+  },
+  olympus: {
+    disc: "PSP, ISO/CHD. США — UCUS98653. Европа — UCES00842, экспериментальная поддержка в релизе порта 1.6.0.",
+  },
+  sparta: {
+    disc: "PSP, ISO/CHD. США — UCUS98737. Европа — UCES01401 и UCES01473 (v1.01), экспериментальная поддержка у разработчика.",
+  },
+  luigi: {
+    disc: "GameCube, ревизия 0, например ISO/GCM/RVZ. Укажите регион диска: USA — GLME01, PAL — GLMP01, Япония — GLMJ01.",
+  },
+  nebula: {
+    disc: "Wii, ревизия 0: Северная Америка RMGE01, Европа RMGP01 или Япония RMGJ01. Образы: ISO, RVZ, WIA, WBFS, CISO или GCZ.",
+  },
+  sms: {
+    disc: "GameCube, США, GMSE01 ревизии 0. Выберите образ ISO, GCM или Dolphin CISO.",
+  },
+  botw: {
+    base: "Switch 1.9.0. Если обновление отдельно, добавьте его NSP.",
+  },
+  totk: {
+    base: "Базовая игра Switch. Подходят также сжатые файлы NSZ/XCZ.",
+    update: "Выберите обновление 1.1.0, 1.2.1 или 1.4.3 (NSP/NSZ).",
+  },
+  astral: {
+    base: "Базовая игра Nintendo Switch 1.0.0 (NSP или XCI).",
+    update: "Для первой установки нужен NSP обновления 1.0.1.",
+  },
+  wind: {
+    dir: "Wii U, США/Европа/Япония, базовая версия 0. Выберите папку с code/, content/ и meta/.",
+    archive:
+      "Wii U, базовая версия 0, США/Европа/Япония. Для WUA ключи не нужны. Для WUX/WUD выберите ключ диска и общий ключ Wii U.",
+  },
+};
 function requiredField(g: Game, f: Field, c: Config, source: string) {
   if (g.id === "botw" && source === "base")
     return ["base", "keys"].includes(f.key);
@@ -848,20 +890,27 @@ function Panel() {
         detail={
           g?.id === "botw" && f.key === "patch" && !cfg.patch
             ? t("Добавьте, если дамп ещё не обновлён до 1.9.0")
-            : g?.id === "botw" && f.key === "dir"
+            : g && inputHints[g.id]?.[f.key]
               ? [
-                  cfg.dir?.split("/").filter(Boolean).pop(),
-                  t(
-                    "Нужен дамп версии для Nintendo Switch с обновлением 1.9.0. В выбранной папке должны лежать папки exefs и romfs.",
-                  ),
+                  cfg[f.key]?.split("/").filter(Boolean).pop(),
+                  t(inputHints[g.id][f.key]),
                 ]
                   .filter(Boolean)
                   .join(" · ")
-              : cfg[f.key]
-                ? cfg[f.key].split("/").pop()
-                : g && requiredField(g, f, cfg, source)
-                  ? t("Выбрать · обязательно")
-                  : optionalHint(f) || t("Выбрать по желанию")
+              : g?.id === "botw" && f.key === "dir"
+                ? [
+                    cfg.dir?.split("/").filter(Boolean).pop(),
+                    t(
+                      "Нужен дамп версии для Nintendo Switch с обновлением 1.9.0. В выбранной папке должны лежать папки exefs и romfs.",
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : cfg[f.key]
+                  ? cfg[f.key].split("/").pop()
+                  : g && requiredField(g, f, cfg, source)
+                    ? t("Выбрать · обязательно")
+                    : optionalHint(f) || t("Выбрать по желанию")
         }
         onClick={() =>
           cfg[f.key] && (f.optional || g?.installed)
@@ -1425,13 +1474,6 @@ function Panel() {
                           setSource(v.data);
                         }}
                       />
-                    )}
-                    {g.id === "sky" && (
-                      <div className="pw-body">
-                        {t(
-                          "Подготовленная папка должна содержать exefs и romfs.bin либо каталог romfs.",
-                        )}
-                      </div>
                     )}
                     {fieldRows.filter((f) => !isAdditional(f)).map(renderFile)}
                     {additional.length > 0 && (

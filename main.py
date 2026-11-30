@@ -130,6 +130,10 @@ class Plugin:
             for spec in p["inputs"] + ["cover?"]:
                 key = spec.rstrip("?")
                 label, kind = FIELDS[key]
+                if k == "totk" and key == "base":
+                    label = "Базовая игра NSP/XCI/NSZ/XCZ"
+                if k == "astral" and key == "update":
+                    label = "Обновление 1.0.1 (NSP)"
                 fields.append(
                     dict(key=key, label=label, kind=kind, optional=spec.endswith("?"))
                 )

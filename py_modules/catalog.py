@@ -60,7 +60,7 @@ PORTS = {
         "Astral Chain",
         "captainj-sparrow/astral-chain-pc-recomp",
         "Astral-Chain-Setup-*-x86_64.AppImage",
-        "base update? keys lang",
+        "base update keys lang",
         "astral-chain",
         "library/astral/launch.sh",
         "astralchain-install.json",

@@ -90,6 +90,33 @@ def inputs(k, raw, installed):
             raise ValueError(
                 "Нужна папка Switch-дампа 1.9.0 с exefs/main и romfs/System/Version.txt"
             )
+    if k in ("sms", "luigi", "nebula") and c.get("disc") and Path(c["disc"]).suffix.lower() in (".iso", ".gcm"):
+        with Path(c["disc"]).open("rb") as stream:
+            header = stream.read(8)
+        supported = {
+            "sms": ("GMSE01",),
+            "nebula": ("RMGE01", "RMGP01", "RMGJ01"),
+            "luigi": ({"USA": "GLME01", "PAL": "GLMP01", "JPN": "GLMJ01"}[c.get("region", "USA")],),
+        }[k]
+        if len(header) < 8 or header[:6].decode("ascii", errors="replace") not in supported or header[7] != 0:
+            raise ValueError(f"{PORTS[k]['name']}: {', '.join(supported)} (Rev 0)")
+    if k == "astral" and c.get("update") and Path(c["update"]).suffix.lower() != ".nsp":
+        raise ValueError("Требуется обновление в формате NSP")
+    if k == "wind" and c.get("archive") and Path(c["archive"]).suffix.lower() not in (".wua", ".wux", ".wud"):
+        raise ValueError("Требуется WUA, WUX или WUD")
+    if k == "wind" and c.get("dir"):
+        source = Path(c["dir"])
+        checked_file(source / "code/cking.rpx")
+        if not all((source / name).is_dir() for name in ("content", "meta")):
+            raise ValueError("Нужна папка с code, content и meta")
+    if k == "sky" and c.get("dir"):
+        source = Path(c["dir"])
+        for name in ("main", "sdk", "subsdk0", "subsdk1"):
+            checked_file(source / "exefs" / name)
+        if not ((source / "romfs.bin").is_file() or (source / "romfs").is_dir()):
+            raise ValueError("Нужен файл romfs.bin или папка romfs")
+    if k == "bb" and c.get("dir"):
+        checked_file(Path(c["dir"]) / "eboot.bin")
     if k == "wind" and not installed:
         if bool(c.get("dir")) == bool(c.get("archive")):
             raise ValueError("Выбери папку игры или один WUA/WUX/WUD")
@@ -220,6 +247,9 @@ def source_build(k, r, stage, c, old, folder):
     ids = re.findall(r"U[A-Z]{3}\d{5}", out)
     if not ids:
         raise ValueError("Сборщик не определил ID диска PSP")
+    allowed = ("UCUS98653", "UCES00842") if k == "olympus" else ("UCUS98737", "UCES01401", "UCES01473")
+    if ids[-1] not in allowed:
+        raise ValueError(f"{PORTS[k]['name']}: {ids[-1]} (expected {', '.join(allowed)})")
     game = ids[-1] + "_full"
     base = "UCUS98653" if k == "olympus" else "UCUS98737"
     gen = "build/gen/" + game

@@ -83,6 +83,43 @@ const english: Record<string, string> = {
   "Если есть DLC, поместите папки aoc1 и aoc2 рядом с exefs и romfs.":
     "If you have DLC, place the aoc1 and aoc2 folders alongside exefs and romfs.",
   Заменить: "Replace",
+  "Базовая игра NSP/XCI/NSZ/XCZ": "Base game (NSP/XCI/NSZ/XCZ)",
+  "Обновление 1.0.1 (NSP)": "Update 1.0.1 (NSP)",
+  "Требуется WUA, WUX или WUD": "Select a WUA, WUX or WUD file",
+  "Нужна папка с code, content и meta":
+    "Select the folder containing code, content and meta",
+  "Нужен файл romfs.bin или папка romfs":
+    "Select a folder containing romfs.bin or romfs/",
+  "Switch 1.0.0 или 1.0.1. В папке нужны exefs/ (main, sdk, subsdk0, subsdk1) и файл romfs.bin либо папка romfs/. Обновление должно быть применено до импорта.":
+    "Switch 1.0.0 or 1.0.1. Choose a folder with exefs/ (main, sdk, subsdk0, subsdk1) and either romfs.bin or romfs/. Apply the desired update before import.",
+  "Розничный диск GameCube или Wii, ISO или RVZ. Поддерживаются все розничные выпуски, кроме корейского диска Wii.":
+    "GameCube or Wii retail disc, ISO or RVZ. All commercial releases except the Korean Wii disc are supported.",
+  "PS4 с обновлением 1.09. Выберите папку с оригинальным eboot.bin. Разработчики проверили США CUSA00900 и европейскую GOTY CUSA03173. Для других изданий проверяется исполняемый файл.":
+    "PS4 with update 1.09. Select the folder containing the original eboot.bin. Verified by bbport: US CUSA00900 and EU GOTY CUSA03173. Other editions must pass its executable check.",
+  "PSP, ISO/CHD. США — UCUS98653. Европа — UCES00842, экспериментальная поддержка в релизе порта 1.6.0.":
+    "PSP ISO/CHD. US UCUS98653; European UCES00842 has preview support in the upstream 1.6.0 release.",
+  "PSP, ISO/CHD. США — UCUS98737. Европа — UCES01401 и UCES01473 (v1.01), экспериментальная поддержка у разработчика.":
+    "PSP ISO/CHD. US UCUS98737; European UCES01401 and UCES01473 (v1.01) have preview support upstream.",
+  "GameCube, ревизия 0, например ISO/GCM/RVZ. Укажите регион диска: USA — GLME01, PAL — GLMP01, Япония — GLMJ01.":
+    "GameCube Rev 0, e.g. ISO/GCM/RVZ. Match the region setting to the disc: USA GLME01, PAL GLMP01 or Japan GLMJ01.",
+  "Wii, ревизия 0: Северная Америка RMGE01, Европа RMGP01 или Япония RMGJ01. Образы: ISO, RVZ, WIA, WBFS, CISO или GCZ.":
+    "Wii Rev 0: North America RMGE01, Europe RMGP01 or Japan RMGJ01. Disc images: ISO, RVZ, WIA, WBFS, CISO or GCZ.",
+  "GameCube, США, GMSE01 ревизии 0. Выберите образ ISO, GCM или Dolphin CISO.":
+    "GameCube USA, GMSE01 Rev 0. Select an ISO, GCM or Dolphin CISO image.",
+  "Switch 1.9.0. Если обновление отдельно, добавьте его NSP.":
+    "Switch 1.9.0. If the update is separate, also select its NSP.",
+  "Базовая игра Switch. Подходят также сжатые файлы NSZ/XCZ.":
+    "Switch base game. Compressed NSZ/XCZ files are also supported.",
+  "Выберите обновление 1.1.0, 1.2.1 или 1.4.3 (NSP/NSZ).":
+    "Select update 1.1.0, 1.2.1 or 1.4.3 (NSP/NSZ).",
+  "Базовая игра Nintendo Switch 1.0.0 (NSP или XCI).":
+    "Nintendo Switch base game 1.0.0 (NSP or XCI).",
+  "Для первой установки нужен NSP обновления 1.0.1.":
+    "Required for a first install. Select the 1.0.1 update NSP.",
+  "Wii U, США/Европа/Япония, базовая версия 0. Выберите папку с code/, content/ и meta/.":
+    "Wii U, USA/EUR/JPN, base version 0. Select the folder containing code/, content/ and meta/.",
+  "Wii U, базовая версия 0, США/Европа/Япония. Для WUA ключи не нужны. Для WUX/WUD выберите ключ диска и общий ключ Wii U.":
+    "Wii U base version 0, USA/EUR/JPN. WUA needs no keys. For WUX/WUD, select both the disc and Wii U common keys.",
   Настройки: "Settings",
   Обновления: "Updates",
   "Выбор для пересборки": "Select games to rebuild",
