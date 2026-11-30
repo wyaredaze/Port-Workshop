@@ -4,7 +4,7 @@
 
 Build native game ports from your own files, add them to Steam and update several games at once — all from the Steam Deck Quick Access menu.
 
-**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.20/PortWorkshop-0.2.20.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
+**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.25/PortWorkshop-0.2.25.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
 
 <p>
 <a href="docs/screenshots/en-overview.png"><img src="docs/screenshots/preview/en-overview.png" alt="Port library and available updates" width="24%"></a>
@@ -34,11 +34,24 @@ Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd ses
 | Update or rebuild | Open **Updates**, select games, press **Next**, then confirm the update. To rebuild, open **My games → Actions… → Rebuild**, choose the games, press **Next**, review the list and start the rebuild. |
 | Follow a build | Open **Queue and history** to see the queue, versions and results. Open a job for progress, release notes and the build log. Jobs run sequentially and continue when the panel is closed. After an interruption you can retry the job. |
 
+### Installing Breath of the Wild
+
+Open **Install a game → Zelda · Breath of the Wild** and choose the source for your Nintendo Switch copy.
+
+| What you have | What to select |
+| --- | --- |
+| An NSP or XCI file | Choose **Game file (NSP/XCI) → Choose game dump (NSP/XCI)**. If the dump already includes update **1.9.0** and your Switch settings have `prod.keys`, the game file is all you need to select. If the update is separate, select its NSP in **Update 1.9.0 (NSP)**. Port Workshop extracts the files locally. |
+| An extracted 1.9.0 dump | Choose **Game dump folder** and select the parent folder containing both `exefs/` and `romfs/`. This path needs no keys. |
+
+**Optional files** opens a separate screen explaining each item. For example, select `title.keys` if the extractor requests a title key, or supply artwork for the Steam shortcut.
+
+Select a key or firmware entry to open its own screen. The header names the file, and the status shows whether it comes from console settings or a game override. **Choose for this game** changes only that port. **Replace for all Nintendo Switch games** updates the shared path for games using it. Back returns focus to the same entry.
+
 ## Supported games
 
 | Game | Upstream port | Files to prepare |
 | --- | --- | --- |
-| The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch 1.9.0, updated ExeFS + RomFS |
+| The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch NSP/XCI with local prod.keys (add the 1.9.0 update NSP if separate), or an extracted 1.9.0 dump |
 | The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | NSP/XCI, update and local prod.keys |
 | The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Prepared folder, WUA, or WUX/WUD with local keys |
 | The Legend of Zelda: Skyward Sword HD | [SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp) | Prepared ExeFS and RomFS |
@@ -55,7 +68,7 @@ Missing a game? [Request a port](docs/request-a-port.md).
 
 ## Game files and storage
 
-Each adapter asks for its own inputs. Breath of the Wild (Savage Wind) uses an extracted Switch 1.9.0 folder with updated ExeFS and RomFS. Skyward Sword uses prepared ExeFS and RomFS. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.
+Each adapter asks for its own inputs. Skyward Sword uses prepared ExeFS and RomFS. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.
 
 Release-based adapters obtain their Linux x86-64 packages from upstream and check SHA-256 before extraction. Sunshine tracks a Git commit and the two God of War ports use release tags. New installs and build workspaces live in `~/games/PortWorkshop`. The local database, job requests and logs live in `~/.local/share/port-workshop`. Some existing installations are detected from known directory layouts. Builds and save backups take disk space. Connect the Deck to power for long builds.
 

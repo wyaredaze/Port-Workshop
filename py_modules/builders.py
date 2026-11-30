@@ -70,6 +70,17 @@ def inputs(k, raw, installed):
             c[key] = str(path.resolve())
         elif not installed and not spec.endswith("?"):
             raise ValueError("Требуется: " + label)
+    if k == "botw":
+        base = c.get("base")
+        if (base and c.get("dir")) or (not installed and not (base or c.get("dir"))):
+            raise ValueError("Выбери файл NSP/XCI или папку с дампом игры")
+        if base:
+            if Path(base).suffix.lower() not in (".nsp", ".xci"):
+                raise ValueError("Нужен файл игры NSP или XCI")
+            if not c.get("keys"):
+                raise ValueError("Требуется: Файл prod.keys")
+            if c.get("patch") and Path(c["patch"]).suffix.lower() != ".nsp":
+                raise ValueError("Требуется обновление в формате NSP")
     if k == "botw" and c.get("dir"):
         source = Path(c["dir"])
         if not (
@@ -282,6 +293,41 @@ def source_build(k, r, stage, c, old, folder):
     return args + ["--language", "ru" if k == "sparta" else "en"], {}, src
 
 
+def unpack_botw(config, work):
+    name = "nsromexefs-x86_64-unknown-linux-gnu.tar.gz"
+    url = "https://github.com/SirEdmundiumRockwell/nsromexefs/releases/download/v0.1.1/" + name
+    archive = work / name
+    with open_https(url, timeout=90) as response, archive.open("wb") as target:
+        shutil.copyfileobj(response, target)
+    with archive.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != "916ad18e34bcb3c418a2ce929391d55c03f9a349c65245dbbb79494a0af37fad":
+            raise ValueError("SHA-256 пакета не совпадает")
+    tool = work / "nsromexefs"
+    with tarfile.open(archive) as tar:
+        member = tar.getmember("./nsromexefs")
+        if not member.isfile():
+            raise ValueError("Некорректный архив nsromexefs")
+        with tar.extractfile(member) as stream, tool.open("wb") as target:
+            shutil.copyfileobj(stream, target)
+    tool.chmod(0o700)
+    out = work / "dump"
+    args = [tool, "dump", config["base"], "--version", "1.9.0"]
+    if config.get("patch"):
+        args.append(config["patch"])
+    args.extend(["-o", out, "-k", config["keys"]])
+    if config.get("title_keys"):
+        args.extend(["-k", config["title_keys"]])
+    result = subprocess.run(args, cwd=work, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace")
+    if result.returncode:
+        print(result.stderr, flush=True)
+        if "version" in result.stderr.lower() and "1.9.0" in result.stderr:
+            raise ValueError("Добавь NSP обновления Breath of the Wild 1.9.0")
+        raise ValueError("Не удалось распаковать дамп. Проверь файлы игры и ключи в журнале сборщика.")
+    if not (out / "exefs/main").is_file() or not (out / "romfs/System/Version.txt").is_file():
+        raise ValueError("Дамп должен содержать Breath of the Wild для Nintendo Switch")
+    return out
+
+
 def install(k, r, c, old, stage, rebuild=False):
     root = ROOT / k
     folder = Path(old.get("folder", root / "game"))
@@ -303,9 +349,16 @@ def install(k, r, c, old, stage, rebuild=False):
                 or source != old.get("config", {}).get("dir")
                 or not (folder / "extracted/exefs/main").is_file()
             )
-            run(
-                [app, "setup", *([source] if use_source else []), "--json"], folder, env
-            )
+            if c.get("base"):
+                with tempfile.TemporaryDirectory(dir=stage) as tmp:
+                    dump = unpack_botw(c, Path(tmp))
+                    run([app, "setup", dump, "--json"], folder, env)
+                # Savage Wind keeps its own extracted copy for future builds.
+                c = {**c, **dict.fromkeys(("base", "patch", "keys", "title_keys"), "")}
+            else:
+                run(
+                    [app, "setup", *([source] if use_source else []), "--json"], folder, env
+                )
             run([app, "status", "--json"], folder, env)
             args = [app, "run"]
         elif k in ("totk", "astral"):

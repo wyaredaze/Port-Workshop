@@ -11,6 +11,7 @@ import {
   ButtonItem,
   DialogButton,
   Focusable,
+  gamepadDialogClasses,
   DropdownItem,
   PanelSection,
   PanelSectionRow,
@@ -47,7 +48,7 @@ type Job = {
   note: string;
 };
 const consoleFields = {
-  switchFiles: ["keys", "firmware"],
+  switchFiles: ["keys", "title_keys", "firmware"],
   wiiFiles: ["common_key"],
 } as const;
 type ConsoleScreen = keyof typeof consoleFields;
@@ -98,6 +99,8 @@ type Screen =
   | "catalog"
   | "game"
   | "files"
+  | "fileActions"
+  | "optionalFiles"
   | "options"
   | "review"
   | "libraryActions"
@@ -196,7 +199,11 @@ function description(g: Game) {
             (g.latest ? t(" · актуально") : t(" · ещё не проверено"));
 }
 function requiredField(g: Game, f: Field, c: Config, source: string) {
+  if (g.id === "botw" && source === "base")
+    return ["base", "keys"].includes(f.key);
   if (g.installed) return false;
+  if (g.id === "botw")
+    return f.key === source || (source === "base" && f.key === "keys");
   if (g.id === "wind") {
     if (f.key === "dir" || f.key === "archive") return f.key === source;
     if (["common_key", "disc_key"].includes(f.key))
@@ -248,6 +255,8 @@ const styles = `
 .pw-nav{position:sticky;top:0;z-index:6;background:var(--pw-surface,#0e141b);padding:2px 16px}
 .pw-nav[data-pinned]{padding-block:6px 8px}
 .pw-panel{overflow-anchor:none}
+/* Decky highlights both the field and its control. Keep the control highlight. */
+.pw-content .${gamepadDialogClasses?.Field}:has(button, [role="button"], [role="combobox"]){background-color:transparent!important}
 .pw-content{position:relative;isolation:isolate;z-index:0}
 .pw-nav.pw-library-nav{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px}
 .pw-nav h2{min-width:0;font-size:15px;line-height:20px;margin:0;white-space:nowrap}
@@ -354,7 +363,6 @@ const panel = {
   details: sessionValue(""),
   batchMode: sessionValue<"update" | "rebuild">("update"),
   source: sessionValue("dir"),
-  extra: sessionValue(false),
   editFile: sessionValue(""),
   jobNum: sessionValue(0),
   allHistory: sessionValue(false),
@@ -374,7 +382,6 @@ function Panel() {
   const [batchMode, setBatchMode] = panel.batchMode.useValue();
   const [source, setSource] = panel.source.useValue();
   const [editFile, setEditFile] = panel.editFile.useValue();
-  const [extra, setExtra] = panel.extra.useValue();
   const [jobNum, setJobNum] = panel.jobNum.useValue();
   const [allHistory, setAllHistory] = panel.allHistory.useValue();
   const [showLog, setShowLog] = panel.showLog.useValue();
@@ -589,9 +596,16 @@ function Panel() {
     draftGeneration++;
     I(x.id);
     C({ ...x.config });
-    setExtra(false);
     setEditFile("");
-    setSource(x.config.archive ? "archive" : "dir");
+    setSource(
+      x.id === "botw"
+        ? x.config.base || !x.installed
+          ? "base"
+          : "dir"
+        : x.config.archive
+          ? "archive"
+          : "dir",
+    );
     go(x.installed || !x.supported ? "game" : "files");
   };
   const batch = (preselectUpdates: boolean) => {
@@ -638,7 +652,9 @@ function Panel() {
   const fileLabel = (f: Field) =>
     g?.id === "botw" && f.key === "dir"
       ? t("Выбрать папку с дампом игры")
-      : t(f.label);
+      : g?.id === "botw" && f.key === "base"
+        ? t("Выбрать дамп игры (NSP/XCI)")
+        : t(f.label);
   const pick = async (f: Field, common = false) => {
     if (pickerOpen) return;
     pickerOpen = true;
@@ -667,14 +683,17 @@ function Panel() {
         if (common)
           await run(async () => {
             await setConsoleFile(f.key, chosen);
-            if (view === "files" && stillHere()) {
+            if (
+              ["files", "optionalFiles", "fileActions"].includes(view) &&
+              stillHere()
+            ) {
               C((c) => ({ ...c, [f.key]: "@console" }));
-              setEditFile("");
+              if (view === "fileActions") back();
             }
           });
         else {
           C((c) => ({ ...c, [f.key]: chosen }));
-          setEditFile("");
+          if (view === "fileActions") back();
         }
       }
     } catch (e) {
@@ -714,6 +733,7 @@ function Panel() {
   const progress = logJob?.status === "running" ? logProgress(details) : null;
   const title = (key: string) =>
     s.games.find((x) => x.id === key)?.title || key;
+  const selectedFile = g?.fields.find((f) => f.key === editFile);
   const titleMap: Record<Screen, string> = {
     home: "Port Workshop",
     ...consoles,
@@ -722,6 +742,8 @@ function Panel() {
     catalog: t("Новая игра"),
     game: g?.title || t("Игра"),
     files: t("Файлы игры"),
+    fileActions: selectedFile ? t(selectedFile.label) : t("Файлы игры"),
+    optionalFiles: t("Дополнительные файлы"),
     options: t("Параметры"),
     review: t("Перед сборкой"),
     batch: batchMode === "update" ? t("Обновления") : t("Пересборка"),
@@ -743,6 +765,8 @@ function Panel() {
       (f) =>
         typeof f.kind === "string" &&
         f.key !== "cover" &&
+        (g.id !== "botw" ||
+          (source === "dir" ? f.key === "dir" : f.key !== "dir")) &&
         (g.id !== "wind" ||
           !(["dir", "archive"].includes(f.key) && f.key !== source)) &&
         (g.id !== "wind" ||
@@ -755,6 +779,12 @@ function Panel() {
     ? ["files", "review"]
     : ["files", "options", "review"];
   const config = { ...cfg };
+  if (g?.id === "botw") {
+    for (const key of source === "dir"
+      ? ["base", "patch", "keys", "title_keys"]
+      : ["dir"])
+      config[key] = "";
+  }
   if (g?.id === "wind") {
     config[source === "dir" ? "archive" : "dir"] = "";
     if (source === "dir" || !/\.(wux|wud)$/i.test(cfg.archive || "")) {
@@ -764,7 +794,12 @@ function Panel() {
   }
   const submitted = { ...config };
   for (const f of g?.fields || []) {
-    if (consoleFor(f.key) && inherits(f.key)) submitted[f.key] = "@console";
+    if (
+      consoleFor(f.key) &&
+      inherits(f.key) &&
+      (g?.id !== "botw" || source === "base")
+    )
+      submitted[f.key] = "@console";
   }
   const platform = fieldRows.map((f) => consoleFor(f.key)).find(Boolean);
   const candidates = batchMode === "update" ? sorted.filter(available) : sorted;
@@ -775,36 +810,95 @@ function Panel() {
   const missing = g
     ? fieldRows.filter((f) => requiredField(g, f, cfg, source) && !cfg[f.key])
     : [];
+  const isAdditional = (f: Field) =>
+    !!g &&
+    f.optional &&
+    !["dir", "archive", "base", "keys"].includes(f.key) &&
+    !requiredField(g, f, cfg, source) &&
+    !(g.id === "botw" && f.key === "patch" && cfg.base) &&
+    !(g.id === "wind" && ["common_key", "disc_key"].includes(f.key));
+  const additional = fieldRows.filter(isAdditional);
+  if (shortWizard && g)
+    additional.push(...g.fields.filter((f) => f.key === "cover"));
+  const optionalHint = (f: Field) => {
+    switch (f.key) {
+      case "title_keys":
+        return t("Нужен, если распаковщик запросит ключ игры.");
+      case "cover":
+        return t(
+          "Картинка для ярлыка Steam. По умолчанию обложка создаётся автоматически.",
+        );
+      case "firmware":
+        return t("Папка прошивки Switch для системных шрифтов.");
+      case "update":
+        return t("Обновление игры из отдельного файла.");
+      default:
+        return "";
+    }
+  };
+  const openFileActions = (f: Field) => {
+    lastFocus[view] = fileLabel(f);
+    setEditFile(f.key);
+    go("fileActions");
+  };
   const chooseField = (f: Field) => (
     <div key={f.key}>
       <Row
         label={fileLabel(f)}
         detail={
-          g?.id === "botw" && f.key === "dir"
-            ? [
-                cfg.dir?.split("/").filter(Boolean).pop(),
-                t(
-                  "Нужен дамп версии для Nintendo Switch с обновлением 1.9.0. В выбранной папке должны лежать папки exefs и romfs.",
-                ),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : cfg[f.key]
-              ? cfg[f.key].split("/").pop()
-              : g && requiredField(g, f, cfg, source)
-                ? t("Выбрать · обязательно")
-                : t("Выбрать по желанию")
+          g?.id === "botw" && f.key === "patch" && !cfg.patch
+            ? t("Добавьте, если дамп ещё не обновлён до 1.9.0")
+            : g?.id === "botw" && f.key === "dir"
+              ? [
+                  cfg.dir?.split("/").filter(Boolean).pop(),
+                  t(
+                    "Нужен дамп версии для Nintendo Switch с обновлением 1.9.0. В выбранной папке должны лежать папки exefs и romfs.",
+                  ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : cfg[f.key]
+                ? cfg[f.key].split("/").pop()
+                : g && requiredField(g, f, cfg, source)
+                  ? t("Выбрать · обязательно")
+                  : optionalHint(f) || t("Выбрать по желанию")
         }
-        onClick={() => pick(f)}
+        onClick={() =>
+          cfg[f.key] && (f.optional || g?.installed)
+            ? openFileActions(f)
+            : pick(f)
+        }
       />
-      {cfg[f.key] && (f.optional || g?.installed) && (
-        <Row
-          label={t("Убрать файл")}
-          onClick={() => C((c) => ({ ...c, [f.key]: "" }))}
-        />
-      )}
     </div>
   );
+  const fileStatus = (f: Field) =>
+    cfg[f.key]
+      ? t(
+          inherits(f.key)
+            ? "✓ Выбран в настройках {0} · {1}"
+            : "✓ Выбран для этой игры · {1}",
+          consoles[platform!],
+          cfg[f.key].split("/").filter(Boolean).pop() || cfg[f.key],
+        )
+      : g && requiredField(g, f, cfg, source)
+        ? t("Не выбран · нажмите, чтобы продолжить")
+        : optionalHint(f) || t("Не выбран · можно пропустить");
+  const renderFile = (f: Field) =>
+    consoleFor(f.key) ? (
+      <Row
+        key={f.key}
+        label={t(f.label)}
+        detail={fileStatus(f)}
+        disabled={busy}
+        onClick={() => openFileActions(f)}
+      />
+    ) : (
+      chooseField(f)
+    );
+  const assignFile = (key: string, value: string) => {
+    C((c) => ({ ...c, [key]: value }));
+    back();
+  };
   const listRow = (x: Game) => (
     <Row
       key={x.id}
@@ -814,7 +908,7 @@ function Panel() {
         x.installed
           ? description(x)
           : x.id === "botw"
-            ? t("Switch 1.9.0 · папка с exefs и romfs")
+            ? t("Switch 1.9.0 · NSP/XCI или папка")
             : x.fields
                 .filter(
                   (f) =>
@@ -1027,15 +1121,19 @@ function Panel() {
                   <Row
                     key={key}
                     label={consoles[key]}
-                    detail={consoleFields[key]
-                      .map((k) =>
-                        t(
-                          s.games
-                            .flatMap((x) => x.fields)
-                            .find((f) => f.key === k)?.label || k,
-                        ),
-                      )
-                      .join(" · ")}
+                    detail={
+                      consoleFields[key].some((k) => shared[k])
+                        ? t(
+                            "Выбрано: {0}",
+                            consoleFields[key]
+                              .filter((k) => shared[k])
+                              .map((k) =>
+                                shared[k].split("/").filter(Boolean).pop(),
+                              )
+                              .join(", "),
+                          )
+                        : t("Файлы не выбраны")
+                    }
                     onClick={() => go(key)}
                   />
                 ))}
@@ -1067,7 +1165,11 @@ function Panel() {
                     <div key={key}>
                       <Row
                         label={t(f.label)}
-                        detail={shared[key] || t("Выбрать")}
+                        detail={
+                          shared[key]
+                            ? t("✓ Выбран · {0}", shared[key])
+                            : t("Не выбран · нажмите для выбора")
+                        }
                         disabled={busy}
                         onClick={() => pick(f, true)}
                       />
@@ -1200,6 +1302,74 @@ function Panel() {
                 <div className="pw-body">{g.notes}</div>
               </>
             )}
+            {view === "fileActions" && selectedFile && g && (
+              <>
+                <Info
+                  title={g.title}
+                  detail={
+                    consoleFor(selectedFile.key)
+                      ? fileStatus(selectedFile)
+                      : cfg[selectedFile.key]
+                  }
+                />
+                <Row
+                  label={
+                    consoleFor(selectedFile.key)
+                      ? t("Выбрать для этой игры")
+                      : t("Заменить")
+                  }
+                  disabled={busy}
+                  onClick={() => pick(selectedFile)}
+                />
+                {consoleFor(selectedFile.key) && (
+                  <Row
+                    label={t(
+                      shared[selectedFile.key]
+                        ? "Заменить для всех игр {0}"
+                        : "Выбрать для всех игр {0}",
+                      consoles[platform!],
+                    )}
+                    detail={t("Для игр, использующих общий файл")}
+                    disabled={busy}
+                    onClick={() => pick(selectedFile, true)}
+                  />
+                )}
+                {consoleFor(selectedFile.key) &&
+                  !inherits(selectedFile.key) &&
+                  shared[selectedFile.key] && (
+                    <Row
+                      label={t("Использовать общий файл")}
+                      disabled={busy}
+                      onClick={() => assignFile(selectedFile.key, "@console")}
+                    />
+                  )}
+                {cfg[selectedFile.key] &&
+                  !requiredField(g, selectedFile, cfg, source) &&
+                  (selectedFile.optional || g.installed) && (
+                    <Row
+                      label={
+                        consoleFor(selectedFile.key)
+                          ? t("Пропустить для этой игры")
+                          : t("Убрать файл")
+                      }
+                      disabled={busy}
+                      onClick={() => assignFile(selectedFile.key, "")}
+                    />
+                  )}
+              </>
+            )}
+            {view === "optionalFiles" && g && (
+              <>
+                {additional.map(renderFile)}
+                {g.id === "botw" && source === "dir" && (
+                  <div className="pw-body">
+                    {t(
+                      "Если есть DLC, поместите папки aoc1 и aoc2 рядом с exefs и romfs.",
+                    )}
+                  </div>
+                )}
+              </>
+            )}
             {["files", "options", "review"].includes(view) && g && (
               <>
                 <Info
@@ -1228,6 +1398,20 @@ function Panel() {
                 )}
                 {view === "files" && (
                   <>
+                    {g.id === "botw" && (
+                      <DropdownItem
+                        label={t("Источник")}
+                        selectedOption={source}
+                        rgOptions={[
+                          { data: "base", label: t("Файл игры NSP/XCI") },
+                          { data: "dir", label: t("Папка с дампом игры") },
+                        ]}
+                        onChange={(v) => {
+                          setSource(v.data);
+                          setEditFile("");
+                        }}
+                      />
+                    )}
                     {g.id === "wind" && (
                       <DropdownItem
                         label={t("Источник")}
@@ -1242,13 +1426,6 @@ function Panel() {
                         }}
                       />
                     )}
-                    {g.id === "botw" && extra && (
-                      <div className="pw-body">
-                        {t(
-                          "DLC можно положить рядом в aoc1 и aoc2. До стабильного релиза используется номерная бета.",
-                        )}
-                      </div>
-                    )}
                     {g.id === "sky" && (
                       <div className="pw-body">
                         {t(
@@ -1256,116 +1433,18 @@ function Panel() {
                         )}
                       </div>
                     )}
-                    {fieldRows
-                      .filter((f) => !consoleFor(f.key))
-                      .filter(
-                        (f) =>
-                          !f.optional ||
-                          requiredField(g, f, cfg, source) ||
-                          ["dir", "archive"].includes(f.key) ||
-                          cfg[f.key] ||
-                          extra,
-                      )
-                      .map(chooseField)}
-                    {platform && (
-                      <Info
-                        title={t("Общие файлы · {0}", consoles[platform])}
-                      />
-                    )}
-                    {fieldRows
-                      .filter((f) => consoleFor(f.key))
-                      .map((f) => (
-                        <div key={f.key}>
-                          <Row
-                            label={t(f.label)}
-                            detail={
-                              cfg[f.key]
-                                ? (inherits(f.key)
-                                    ? t("Из настроек {0}", consoles[platform!])
-                                    : t("Для этой игры")) +
-                                  " · " +
-                                  cfg[f.key].split("/").pop()
-                                : t(
-                                    "Выбрать для {0} · {1}",
-                                    consoles[platform!],
-                                    requiredField(g, f, cfg, source)
-                                      ? t("Требуется")
-                                      : t("Необязательно"),
-                                  )
-                            }
-                            disabled={busy}
-                            onClick={() =>
-                              cfg[f.key] || shared[f.key]
-                                ? setEditFile(editFile === f.key ? "" : f.key)
-                                : pick(f, true)
-                            }
-                          />
-                          {(editFile === f.key ||
-                            (extra && !cfg[f.key] && !shared[f.key])) && (
-                            <>
-                              <Row
-                                label={t("Выбрать для этой игры")}
-                                onClick={() => pick(f)}
-                              />
-                              <Row
-                                label={t(
-                                  "Заменить для всех игр {0}",
-                                  consoles[platform!],
-                                )}
-                                detail={t("Для игр, использующих общий файл")}
-                                disabled={busy}
-                                onClick={() => pick(f, true)}
-                              />
-                              {f.optional && cfg[f.key] && (
-                                <Row
-                                  label={t("Пропустить для этой игры")}
-                                  onClick={() =>
-                                    C((c) => ({ ...c, [f.key]: "" }))
-                                  }
-                                />
-                              )}
-                              {!inherits(f.key) && (
-                                <Row
-                                  label={t("Использовать общий файл")}
-                                  onClick={() =>
-                                    C((c) => ({ ...c, [f.key]: "@console" }))
-                                  }
-                                />
-                              )}
-                            </>
-                          )}
-                        </div>
-                      ))}
-                    {(fieldRows.some(
-                      (f) => consoleFor(f.key) && !cfg[f.key] && !shared[f.key],
-                    ) ||
-                      shortWizard ||
-                      g.id === "botw" ||
-                      fieldRows.some(
-                        (f) =>
-                          !consoleFor(f.key) &&
-                          f.optional &&
-                          !requiredField(g, f, cfg, source) &&
-                          !cfg[f.key] &&
-                          !["dir", "archive"].includes(f.key),
-                      )) && (
+                    {fieldRows.filter((f) => !isAdditional(f)).map(renderFile)}
+                    {additional.length > 0 && (
                       <Row
-                        label={
-                          extra
-                            ? t("Скрыть дополнительные файлы")
-                            : t("Дополнительные файлы")
-                        }
-                        onClick={() => setExtra(!extra)}
+                        label={t("Дополнительные файлы")}
+                        detail={additional.map((f) => t(f.label)).join(" · ")}
+                        onClick={() => {
+                          setEditFile("");
+                          go("optionalFiles");
+                        }}
                       />
                     )}
-                    {shortWizard &&
-                      (extra || cfg.cover) &&
-                      g.fields
-                        .filter((f) => f.key === "cover")
-                        .map(chooseField)}
-                    {!(
-                      g.id === "botw" && missing.some((f) => f.key === "dir")
-                    ) && (
+                    {!(g.id === "botw" && missing.length > 0) && (
                       <Row
                         primary
                         label={

@@ -21,3 +21,5 @@
 - [Apolinario/SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp/src/tag/v2.2.0/LICENSE) — MIT; для компонентов действуют отдельные уведомления.
 
 - [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp/blob/main/LICENSE) — собственный код проекта распространяется по MIT. Для сторонних компонентов действуют их лицензии. Плагин получает официальный AppImage с GitHub Releases.
+
+For Breath of the Wild NSP/XCI input, the plugin downloads the standalone MIT-licensed [nsromexefs v0.1.1](https://github.com/SirEdmundiumRockwell/nsromexefs/releases/tag/v0.1.1) Linux CLI at build time and verifies the upstream archive SHA-256.

@@ -82,7 +82,7 @@ def library_covers(ids):
     return pictures
 
 
-CONSOLE_FIELDS = {"keys", "firmware", "common_key"}
+CONSOLE_FIELDS = {"keys", "title_keys", "firmware", "common_key"}
 INHERIT = "@console"
 
 
@@ -99,6 +99,8 @@ def build_config(k, raw, old, shared):
             continue
         inherited.append(key)
         applicable = key != "common_key" or requested.get("archive", "").lower().endswith((".wud", ".wux"))
+        if k == "botw" and not requested.get("base"):
+            applicable = False
         requested[key] = shared.get(key, "") if applicable else ""
     return inputs(k, requested, old), inherited
 
