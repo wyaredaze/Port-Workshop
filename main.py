@@ -82,6 +82,27 @@ def library_covers(ids):
     return pictures
 
 
+CONSOLE_FIELDS = {"keys", "firmware", "common_key"}
+INHERIT = "@console"
+
+
+def console_paths():
+    return read("settings", "console_files")
+
+
+def build_config(k, raw, old, shared):
+    requested = {**old.get("config", {}), **raw}
+    inherited = []
+    for spec in PORTS[k]["inputs"]:
+        key = spec.rstrip("?")
+        if key not in CONSOLE_FIELDS or requested.get(key, INHERIT) != INHERIT:
+            continue
+        inherited.append(key)
+        applicable = key != "common_key" or requested.get("archive", "").lower().endswith((".wud", ".wux"))
+        requested[key] = shared.get(key, "") if applicable else ""
+    return inputs(k, requested, old), inherited
+
+
 class Plugin:
     async def _main(self):
         self.lock = asyncio.Lock()
@@ -125,7 +146,22 @@ class Plugin:
                     supported=p["asset"] != "windows",
                 )
             )
-        return dict(games=rows, history=records())
+        return dict(games=rows, history=records(), consoleFiles=console_paths())
+
+    async def set_console_file(self, key, value):
+        if key not in CONSOLE_FIELDS:
+            raise ValueError("Unknown console field")
+        if value:
+            path = Path(value)
+            if not path.is_absolute() or not (path.is_dir() if FIELDS[key][1] == "folder" else path.is_file()):
+                raise ValueError("Проверь путь: " + FIELDS[key][0])
+        paths = console_paths()
+        if value:
+            paths[key] = str(path)
+        else:
+            paths.pop(key, None)
+        put("settings", "console_files", paths)
+        return True
 
     async def artwork(self, ids):
         return await asyncio.to_thread(library_covers, ids)
@@ -149,7 +185,8 @@ class Plugin:
         old = detect(k)
         if not old:
             raise ValueError("Порт ещё не установлен")
-        old["config"] = inputs(k, values, old)
+        resolved, inherited = build_config(k, values, old, console_paths())
+        old["config"] = dict(resolved, **dict.fromkeys(inherited, INHERIT))
         put("records", k, old)
         return True
 
@@ -174,13 +211,13 @@ class Plugin:
                         raise ValueError(
                             "Режим установки не подходит: " + PORTS[k]["name"]
                         )
-                    values = inputs(k, config.get(k, {}), old)
+                    values, inherited = build_config(k, config.get(k, {}), old, console_paths())
                     cur = c.execute(
                         "INSERT INTO jobs(game,action,status,old,new,note) VALUES (?,?, 'queued',?,'','')",
                         (k, action, old.get("version", "")),
                     )
                     items.append(
-                        dict(num=cur.lastrowid, game=k, action=action, config=values)
+                        dict(num=cur.lastrowid, game=k, action=action, config=values, inherited=inherited)
                     )
             path = DATA / f"queue-{items[0]['num']}.json"
             atomic(path, json.dumps(items))

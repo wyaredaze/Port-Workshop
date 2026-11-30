@@ -16,6 +16,7 @@ def db():
     c = sqlite3.connect(DATA / "workshop.db", timeout=20)
     c.row_factory = sqlite3.Row
     c.executescript("""CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS settings(id TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS checks(id TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS jobs(num INTEGER PRIMARY KEY, game TEXT, action TEXT, status TEXT, old TEXT, new TEXT, note TEXT, stamp TEXT DEFAULT CURRENT_TIMESTAMP);""")
     return c

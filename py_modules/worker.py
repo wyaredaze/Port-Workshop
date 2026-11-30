@@ -90,6 +90,7 @@ def build(item):
                 else:
                     shutil.copy2(source, backup / name)
     record = install(k, r, config, old, stage, action == "rebuild")
+    record["config"].update(dict.fromkeys(item.get("inherited", []), "@console"))
     record.update(
         ids=ids,
         link_pending=not old

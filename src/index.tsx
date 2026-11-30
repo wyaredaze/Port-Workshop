@@ -46,7 +46,17 @@ type Job = {
   stamp: string;
   note: string;
 };
-type Snapshot = { games: Game[]; history: Job[] };
+const consoleFields = {
+  switchFiles: ["keys", "firmware"],
+  wiiFiles: ["common_key"],
+} as const;
+type ConsoleScreen = keyof typeof consoleFields;
+const consoles: Record<ConsoleScreen, string> = {
+  switchFiles: "Nintendo Switch",
+  wiiFiles: "Wii U",
+};
+const setConsoleFile = callable<[string, string], boolean>("set_console_file");
+type Snapshot = { consoleFiles?: Config; games: Game[]; history: Job[] };
 const artwork = callable<[string[]], Record<string, string>>("artwork");
 const snapshot = callable<[], Snapshot>("snapshot");
 const check = callable<[string[]], boolean>("check");
@@ -80,13 +90,17 @@ const actions: Record<string, string> = {
 const short = (s: string) => (/^[0-9a-f]{40}$/.test(s) ? s.slice(0, 9) : s);
 const norm = (s: string) => s.replace(/^v/, "").split("+")[0];
 type Screen =
+  | ConsoleScreen
+  | "settings"
   | "home"
+  | "errors"
   | "library"
   | "catalog"
   | "game"
   | "files"
   | "options"
   | "review"
+  | "libraryActions"
   | "batchReview"
   | "batch"
   | "history"
@@ -230,9 +244,17 @@ function logProgress(log: string) {
   return null;
 }
 const styles = `
-.pw-nav{position:sticky;top:0;z-index:1;background:#19232e;padding:2px 10px}
-.pw-nav h2{font-size:15px;line-height:20px;margin:0;white-space:nowrap}
-.pw-nav .pw-back{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:0;height:30px;box-sizing:border-box;margin:0;padding:0 8px;text-align:left;font:inherit;color:inherit}
+#pw-host-title button.pw-settings{display:grid;place-items:center;flex:none;width:32px;height:28px;min-height:0;min-width:0!important;padding:0!important;margin:0}
+.pw-nav{position:sticky;top:0;z-index:6;background:var(--pw-surface,#0e141b);padding:2px 16px}
+.pw-nav[data-pinned]{padding-block:6px 8px}
+.pw-panel{overflow-anchor:none}
+.pw-content{position:relative;isolation:isolate;z-index:0}
+.pw-nav.pw-library-nav{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px}
+.pw-nav h2{min-width:0;font-size:15px;line-height:20px;margin:0;white-space:nowrap}
+/* Steam applies a 160px minimum to DialogButton. Both toolbar controls must fit its 300px panel. */
+.pw-nav button.pw-back,.pw-nav button.pw-library-select{display:flex;align-items:center;min-width:0!important;max-width:100%;height:30px;min-height:0;box-sizing:border-box;margin:0;padding:0 12px!important;font-size:15px!important;line-height:20px!important;font-weight:500!important}
+.pw-nav .pw-library-select{justify-content:center;width:auto;white-space:nowrap}
+.pw-nav .pw-back{width:100%;gap:8px;justify-content:flex-start;text-align:left}
 .pw-back .pw-current{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pw-panel :is(button,[role=button],[tabindex]){scroll-margin-top:var(--pw-nav-height)}
 .pw-row{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;width:100%;box-sizing:border-box;line-height:1.27;white-space:normal;overflow-wrap:anywhere}
@@ -333,28 +355,36 @@ const panel = {
   batchMode: sessionValue<"update" | "rebuild">("update"),
   source: sessionValue("dir"),
   extra: sessionValue(false),
+  editFile: sessionValue(""),
   jobNum: sessionValue(0),
   allHistory: sessionValue(false),
   showLog: sessionValue(false),
 };
 function Panel() {
+  const [expandedPath, setExpandedPath] = useState("");
   const [language, setLanguage] = useState(getLanguage);
   const [s, S] = panel.s.useValue();
   const [stack, setStack] = panel.stack.useValue();
   const [id, I] = panel.id.useValue();
-  const [cfg, C] = panel.cfg.useValue();
+  const [draft, C] = panel.cfg.useValue();
   const [selected, M] = panel.selected.useValue();
   const [msg, T] = panel.msg.useValue();
   const [busy, B] = panel.busy.useValue();
   const [details, D] = panel.details.useValue();
   const [batchMode, setBatchMode] = panel.batchMode.useValue();
   const [source, setSource] = panel.source.useValue();
+  const [editFile, setEditFile] = panel.editFile.useValue();
   const [extra, setExtra] = panel.extra.useValue();
   const [jobNum, setJobNum] = panel.jobNum.useValue();
   const [allHistory, setAllHistory] = panel.allHistory.useValue();
   const [showLog, setShowLog] = panel.showLog.useValue();
   const view = stack[stack.length - 1];
+  const scrollContainer = useRef<HTMLElement | null>(null);
+  const savedScroll = useRef(new Map<Screen, number>());
+  const restoreScroll = useRef<number | undefined>(undefined);
   const go = (v: Screen) => {
+    if (scrollContainer.current)
+      savedScroll.current.set(view, scrollContainer.current.scrollTop);
     setStack((st) => [...st, v]);
     T("");
   };
@@ -364,12 +394,46 @@ function Panel() {
     if (!bar) return;
     const host =
       bar.ownerDocument.getElementById("pw-host-title")?.parentElement;
+    // Decky leaves its tab transparent; Quick Access supplies the opaque surface.
+    for (
+      let parent = bar.parentElement;
+      parent;
+      parent = parent.parentElement
+    ) {
+      const color = getComputedStyle(parent).backgroundColor;
+      if (color.startsWith("rgb(")) {
+        bar.style.setProperty("--pw-surface", color);
+        break;
+      }
+    }
+    const origin = bar.parentElement;
+    let scroller = origin;
+    while (
+      scroller &&
+      !/^(auto|scroll|overlay)$/.test(getComputedStyle(scroller).overflowY)
+    ) {
+      scroller = scroller.parentElement;
+    }
+    scrollContainer.current = scroller;
+    const syncPinned = () => {
+      const threshold =
+        (scroller?.getBoundingClientRect().top ?? 0) +
+        (scroller?.clientTop ?? 0) +
+        (parseFloat(bar.style.top) || 0);
+      bar.toggleAttribute(
+        "data-pinned",
+        !bar.hidden &&
+          !!origin &&
+          origin.getBoundingClientRect().top < threshold - 0.5,
+      );
+    };
     const measure = () => {
       const top =
         host && getComputedStyle(host).position === "sticky"
           ? host.getBoundingClientRect().height
           : 0;
       bar.style.top = top + "px";
+      syncPinned();
       navRoot.current?.style.setProperty(
         "--pw-nav-height",
         top + bar.offsetHeight + 6 + "px",
@@ -379,12 +443,17 @@ function Panel() {
     const observer = new ResizeObserver(measure);
     observer.observe(bar);
     if (host) observer.observe(host);
-    return () => observer.disconnect();
-  }, []);
+    const scrollTarget = scroller ?? bar.ownerDocument;
+    scrollTarget.addEventListener("scroll", syncPinned, { passive: true });
+    return () => {
+      observer.disconnect();
+      scrollTarget.removeEventListener("scroll", syncPinned);
+    };
+  }, [view]);
   const navRoot = useRef<HTMLDivElement>(null);
 
   const previousScreen = useRef<Screen | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (previousScreen.current === view || pickerOpen) return;
     previousScreen.current = view;
     const nodes = Array.from(
@@ -397,9 +466,16 @@ function Panel() {
       enabled.find((el) => el.dataset.pwLabel === lastFocus[view]) ||
       enabled.find((el) => !el.dataset.pwLabel?.startsWith("‹")) ||
       enabled[0];
-    row?.closest<HTMLElement>('button,[role="button"],[tabindex]')?.focus();
+    const offset = restoreScroll.current;
+    restoreScroll.current = undefined;
+    row
+      ?.closest<HTMLElement>('button,[role="button"],[tabindex]')
+      ?.focus({ preventScroll: offset !== undefined });
+    if (offset !== undefined)
+      scrollContainer.current?.scrollTo({ top: offset, behavior: "instant" });
   }, [view]);
   const back = () => {
+    restoreScroll.current = savedScroll.current.get(stack[stack.length - 2]);
     setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
     T("");
   };
@@ -470,6 +546,17 @@ function Panel() {
     })();
   }, [pending, refresh]);
   const g = s.games.find((x) => x.id === id);
+  const shared = s.consoleFiles || {};
+  const cfg = { ...draft };
+  const consoleFor = (key: string) =>
+    (Object.keys(consoleFields) as ConsoleScreen[]).find((platform) =>
+      consoleFields[platform].some((k) => k === key),
+    );
+  const inherits = (key: string) =>
+    draft[key] === undefined || draft[key] === "@console";
+  for (const f of g?.fields || []) {
+    if (consoleFor(f.key) && inherits(f.key)) cfg[f.key] = shared[f.key] || "";
+  }
   const installed = s.games.filter((x) => x.installed);
   const active = s.history.some((j) =>
     ["queued", "running"].includes(j.status),
@@ -497,39 +584,48 @@ function Panel() {
   );
   const job = s.history.find((x) => x.num === jobNum);
   const form = (x: Game) => {
+    lastFocus[view] = x.title;
+    setExpandedPath("");
     draftGeneration++;
     I(x.id);
     C({ ...x.config });
     setExtra(false);
+    setEditFile("");
     setSource(x.config.archive ? "archive" : "dir");
     go(x.installed || !x.supported ? "game" : "files");
   };
   const batch = (preselectUpdates: boolean) => {
     M(preselectUpdates ? updates.map((game) => game.id) : []);
+    setBatchMode(preselectUpdates ? "update" : "rebuild");
     go("batch");
   };
-  const reviewBatch = (mode: "update" | "rebuild") => {
-    setBatchMode(mode);
-    go("batchReview");
-  };
+
   const openJob = (j: Job) => {
     setJobNum(j.num);
     setShowLog(j.status === "error");
     D("");
     go("job");
   };
+  const logJob =
+    view === "job"
+      ? job
+      : view === "history"
+        ? jobs.find((j) => j.status === "running")
+        : undefined;
   useEffect(() => {
-    if (view !== "job" || !jobNum) return;
+    if (!logJob) return;
+    const number = logJob.num;
+    D("");
     let dead = false;
     let timer: ReturnType<typeof setTimeout>;
     async function fetchLog() {
       try {
-        const text = await tail(jobNum);
+        const text = await tail(number);
         if (!dead) D(text);
       } catch (e) {
         if (!dead) D(String(e));
       } finally {
-        if (!dead && job?.status === "running")
+        if (!dead && logJob?.status === "running")
           timer = setTimeout(fetchLog, 2500);
       }
     }
@@ -538,8 +634,8 @@ function Panel() {
       dead = true;
       clearTimeout(timer);
     };
-  }, [view, jobNum, job?.status]);
-  const pick = async (f: Field) => {
+  }, [view, logJob?.num, logJob?.status]);
+  const pick = async (f: Field, common = false) => {
     if (pickerOpen) return;
     pickerOpen = true;
     const generation = draftGeneration;
@@ -549,7 +645,7 @@ function Panel() {
     const stillHere = () =>
       generation === draftGeneration && route === panel.stack.read();
     try {
-      const path = cfg[f.key] || "";
+      const path = (common ? shared : cfg)[f.key] || "";
       const p = await openFilePicker(
         f.kind === "folder" ? 1 : 0,
         path.includes("/")
@@ -563,7 +659,20 @@ function Panel() {
         true,
       );
       const chosen = p?.realpath || p?.path;
-      if (chosen && stillHere()) C((c) => ({ ...c, [f.key]: chosen }));
+      if (chosen && stillHere()) {
+        if (common)
+          await run(async () => {
+            await setConsoleFile(f.key, chosen);
+            if (view === "files" && stillHere()) {
+              C((c) => ({ ...c, [f.key]: "@console" }));
+              setEditFile("");
+            }
+          });
+        else {
+          C((c) => ({ ...c, [f.key]: chosen }));
+          setEditFile("");
+        }
+      }
     } catch (e) {
       if (stillHere() && e && !/cancel|dismiss/i.test(String(e))) T(String(e));
     } finally {
@@ -598,21 +707,25 @@ function Panel() {
       setAllHistory(false);
     });
   const doCheck = (ids: string[]) => run(() => check(ids));
-  const progress = job?.status === "running" ? logProgress(details) : null;
+  const progress = logJob?.status === "running" ? logProgress(details) : null;
   const title = (key: string) =>
     s.games.find((x) => x.id === key)?.title || key;
   const titleMap: Record<Screen, string> = {
     home: "Port Workshop",
+    ...consoles,
+    settings: t("Настройки"),
     library: t("Мои игры"),
     catalog: t("Новая игра"),
     game: g?.title || t("Игра"),
     files: t("Файлы игры"),
     options: t("Параметры"),
     review: t("Перед сборкой"),
-    batch: t("Выбор игр"),
+    batch: batchMode === "update" ? t("Обновления") : t("Пересборка"),
+    errors: t("Ошибки проверки"),
+    libraryActions: t("Действия"),
     batchReview:
       batchMode === "update" ? t("Обновление игр") : t("Пересборка игр"),
-    history: t("Сборки"),
+    history: t("Очередь и история"),
     job: t("Подробности сборки"),
     notes: t("Изменения в релизе"),
   };
@@ -632,6 +745,29 @@ function Panel() {
           !["disc_key", "common_key"].includes(f.key) ||
           (source === "archive" && /\.(wud|wux)$/i.test(cfg.archive || ""))),
     ) || [];
+  const hasOptions = !!g?.fields.some((f) => Array.isArray(f.kind));
+  const shortWizard = !g?.installed && !hasOptions;
+  const steps = shortWizard
+    ? ["files", "review"]
+    : ["files", "options", "review"];
+  const config = { ...cfg };
+  if (g?.id === "wind") {
+    config[source === "dir" ? "archive" : "dir"] = "";
+    if (source === "dir" || !/\.(wux|wud)$/i.test(cfg.archive || "")) {
+      config.common_key = "";
+      config.disc_key = "";
+    }
+  }
+  const submitted = { ...config };
+  for (const f of g?.fields || []) {
+    if (consoleFor(f.key) && inherits(f.key)) submitted[f.key] = "@console";
+  }
+  const platform = fieldRows.map((f) => consoleFor(f.key)).find(Boolean);
+  const candidates = batchMode === "update" ? sorted.filter(available) : sorted;
+  const chosen = candidates
+    .filter((x) => selected.includes(x.id))
+    .map((x) => x.id);
+  const currentJob = jobs.find((j) => j.status === "running") || jobs[0];
   const missing = g
     ? fieldRows.filter((f) => requiredField(g, f, cfg, source) && !cfg[f.key])
     : [];
@@ -640,11 +776,13 @@ function Panel() {
       <Row
         label={t(f.label)}
         detail={
-          cfg[f.key]
-            ? cfg[f.key].split("/").pop()
-            : g && requiredField(g, f, cfg, source)
-              ? t("Выбрать · обязательно")
-              : t("Выбрать по желанию")
+          g?.id === "botw" && f.key === "dir" && !cfg.dir
+            ? t("Switch 1.9.0 · папка с exefs и romfs")
+            : cfg[f.key]
+              ? cfg[f.key].split("/").pop()
+              : g && requiredField(g, f, cfg, source)
+                ? t("Выбрать · обязательно")
+                : t("Выбрать по желанию")
         }
         onClick={() => pick(f)}
       />
@@ -661,7 +799,21 @@ function Panel() {
       key={x.id}
       cover={covers[x.id]}
       label={x.title}
-      detail={description(x)}
+      detail={
+        x.installed
+          ? description(x)
+          : x.id === "botw"
+            ? t("Switch 1.9.0 · папка с exefs и romfs")
+            : x.fields
+                .filter(
+                  (f) =>
+                    f.key !== "cover" &&
+                    !Array.isArray(f.kind) &&
+                    (!f.optional || ["archive", "dir"].includes(f.key)),
+                )
+                .map((f) => t(f.label))
+                .join(" · ")
+      }
       onClick={() => form(x)}
     />
   );
@@ -685,7 +837,12 @@ function Panel() {
       key={j.num}
       cover={covers[j.game]}
       label={title(j.game)}
-      detail={summary(j)}
+      detail={
+        summary(j) +
+        (j.status === "running" && progress
+          ? " · " + progress.label + " " + progress.value + "%"
+          : "")
+      }
       onClick={() => openJob(j)}
     />
   );
@@ -713,7 +870,15 @@ function Panel() {
         onCancelActionDescription={view === "home" ? undefined : t("Назад")}
       >
         <style>{styles}</style>
-        <header className="pw-nav" ref={header}>
+        <header
+          className={
+            (view === "library" && installed.length) || view === "batch"
+              ? "pw-nav pw-library-nav"
+              : "pw-nav"
+          }
+          hidden={view === "home"}
+          ref={header}
+        >
           <h2 aria-label={titleMap[view]}>
             {view === "home" ? (
               titleMap[view]
@@ -737,530 +902,757 @@ function Panel() {
               </DialogButton>
             )}
           </h2>
-        </header>
-        <PanelSection key={view}>
-          {msg && <Info title={t("Сообщение")} detail={diagnostic(msg)} />}
-          {view === "home" && (
-            <>
-              <Info
-                title={
-                  !s.games.length
-                    ? t("Загружаю библиотеку…")
-                    : updates.length
-                      ? t("Есть обновления")
-                      : errors.length
-                        ? t("Не все игры проверены")
-                        : unchecked.length
-                          ? t("Нужна проверка версий")
-                          : installed.length
-                            ? t("Все игры актуальны")
-                            : t("Библиотека пуста")
-                }
-                detail={
-                  s.games.length
-                    ? [
-                        t("Установлено: {0}", installed.length),
-                        updates.length
-                          ? t("обновлений: {0}", updates.length)
-                          : "",
-                        errors.length ? t("ошибок: {0}", errors.length) : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : undefined
-                }
-                tone={errors.length ? "warn" : "good"}
-              />
-              {updates.length > 0 && (
-                <Row
-                  primary
-                  label={t("Выбрать обновления · {0}", updates.length)}
-                  onClick={() => batch(true)}
-                />
-              )}
-              <Row
-                primary={!updates.length}
-                label={busy ? t("Проверяю версии…") : t("Проверить обновления")}
-                disabled={busy || !installed.length}
-                onClick={() => doCheck(installed.map((x) => x.id))}
-              />
-              {errors.length > 0 && (
-                <Row
-                  label={t("Посмотреть ошибки")}
-                  detail={errors
-                    .map((x) => x.title)
-                    .slice(0, 2)
-                    .join(", ")}
-                  onClick={() => go("library")}
-                />
-              )}
-              <Row
-                label={t("Мои игры")}
-                strip={Object.values(covers).slice(0, 3)}
-                onClick={() => go("library")}
-              />
-              <Row
-                label={t("Новая игра")}
-                detail={t("Выбрать порт и файлы для установки")}
-                onClick={() => go("catalog")}
-              />
-              <Row
-                label={t("Сборки")}
-                detail={
-                  jobs.length
-                    ? t(
-                        "В работе: {0} · {1}",
-                        jobs.length,
-                        title(
-                          (jobs.find((j) => j.status === "running") || jobs[0])
-                            .game,
-                        ),
-                      )
-                    : s.history.length
-                      ? t("Последняя: ") +
-                        title(s.history[0].game) +
-                        " · " +
-                        t(statuses[s.history[0].status])
-                      : t("Очередь и история")
-                }
-                onClick={() => go("history")}
-              />
-              <DropdownItem
-                label={t("Язык интерфейса")}
-                selectedOption={language}
-                rgOptions={[
-                  { data: "en", label: "English" },
-                  { data: "ru", label: "Русский" },
-                ]}
-                onChange={(v) => {
-                  chooseLanguage(v.data);
-                  setLanguage(v.data);
-                }}
-              />
-            </>
-          )}
-          {view === "library" && (
-            <>
-              {installed.length > 0 && (
-                <Row
-                  label={t("Выбрать несколько игр")}
-                  onClick={() => batch(false)}
-                />
-              )}
-              {sorted.map(listRow)}
-              {!installed.length && (
-                <Row
-                  label={t("Открыть каталог")}
-                  onClick={() => go("catalog")}
-                />
-              )}
-            </>
-          )}
-          {view === "catalog" && (
-            <>
-              {s.games.filter((x) => !x.installed && x.supported).map(listRow)}
-              {!s.games.some((x) => !x.installed && x.supported) && (
-                <Info
-                  title={t("Все доступные порты установлены")}
-                  detail={t("Параметры и пересборка доступны в «Мои игры».")}
-                />
-              )}
-            </>
-          )}
-          {view === "game" && g && (
-            <>
-              <Info
-                title={
-                  g.error
-                    ? t("Не удалось проверить версию")
-                    : available(g)
-                      ? t("Доступно обновление")
-                      : t("Установлено")
-                }
-                detail={diagnostic(g.error) || description(g)}
-                tone={g.error ? "warn" : "good"}
-              />
-              {g.pending && (
-                <Row
-                  primary
-                  label={t("Завершить добавление в Steam")}
-                  onClick={() => run(() => publish(id))}
-                />
-              )}
-              {available(g) && (
-                <Row
-                  primary
-                  label={t("Обновить до ") + short(norm(g.latest))}
-                  disabled={active || busy}
-                  onClick={() => submit([id], "update")}
-                />
-              )}
-              <Row
-                label={
-                  busy
-                    ? t("Проверяю…")
-                    : !g.supported
-                      ? t("Проверить релиз порта")
-                      : t("Проверить версию")
-                }
-                disabled={busy}
-                onClick={() => doCheck([id])}
-              />
-              {g.notes && (
-                <Row
-                  label={t("Что нового")}
-                  detail={short(norm(g.latest))}
-                  onClick={() => go("notes")}
-                />
-              )}
-              {g.supported && (
-                <>
-                  <Row
-                    label={t("Файлы и параметры")}
-                    onClick={() => go("files")}
-                  />
-                  <Row
-                    label={t("Пересобрать игру…")}
-                    disabled={active || busy}
-                    onClick={() => go("review")}
-                  />
-                </>
-              )}
-              <div className="pw-body">{g.repo.replace("https://", "")}</div>
-            </>
-          )}
-          {view === "notes" && g && <div className="pw-body">{g.notes}</div>}
-          {["files", "options", "review"].includes(view) && g && (
-            <>
-              <Info
-                title={g.title}
-                detail={
-                  view === "review" && g.installed
-                    ? t("Пересборка установленной игры")
-                    : g.installed
-                      ? t("Настройки установленной игры")
-                      : t(
-                          "Шаг {0} из 3",
-                          view === "files" ? 1 : view === "options" ? 2 : 3,
-                        )
-                }
-              />
-              {!g.installed && (
-                <div className="pw-steps" aria-hidden="true">
-                  {["files", "options", "review"].map((x, i) => (
-                    <i
-                      key={x}
-                      className={
-                        i <= ["files", "options", "review"].indexOf(view)
-                          ? "on"
-                          : ""
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-              {view === "files" && (
-                <>
-                  {g.id === "wind" && (
-                    <DropdownItem
-                      label={t("Источник")}
-                      selectedOption={source}
-                      rgOptions={[
-                        { data: "dir", label: t("Подготовленная папка") },
-                        { data: "archive", label: t("Архив или образ") },
-                      ]}
-                      onChange={(v) => {
-                        if (v.data === source) return;
-                        setSource(v.data);
-                        C((c) => ({
-                          ...c,
-                          dir: "",
-                          archive: "",
-                          common_key: "",
-                          disc_key: "",
-                        }));
-                      }}
-                    />
-                  )}
-                  {g.id === "botw" && (
-                    <div className="pw-body">
-                      {t(
-                        "Savage Wind · Nintendo Switch 1.9.0. Выбери папку с exefs и romfs, в которую уже применено обновление игры. DLC можно положить рядом в aoc1 и aoc2. До стабильного релиза используется номерная бета.",
-                      )}
-                    </div>
-                  )}
-                  {g.id === "sky" && (
-                    <div className="pw-body">
-                      {t(
-                        "Подготовленная папка должна содержать exefs и romfs.bin либо каталог romfs.",
-                      )}
-                    </div>
-                  )}
-                  {fieldRows
-                    .filter(
-                      (f) =>
-                        !f.optional ||
-                        requiredField(g, f, cfg, source) ||
-                        ["dir", "archive"].includes(f.key) ||
-                        cfg[f.key] ||
-                        extra,
-                    )
-                    .map(chooseField)}
-                  {fieldRows.some(
-                    (f) =>
-                      f.optional &&
-                      !requiredField(g, f, cfg, source) &&
-                      !cfg[f.key] &&
-                      !["dir", "archive"].includes(f.key),
-                  ) && (
-                    <Row
-                      label={
-                        extra
-                          ? t("Скрыть дополнительные файлы")
-                          : t("Дополнительные файлы")
-                      }
-                      onClick={() => setExtra(!extra)}
-                    />
-                  )}
-                  <Row
-                    primary
-                    label={t("Далее · параметры")}
-                    detail={
-                      missing.length
-                        ? t("Осталось выбрать: ") +
-                          missing.map((f) => t(f.label)).join(", ")
-                        : undefined
-                    }
-                    disabled={!!missing.length}
-                    onClick={() => go("options")}
-                  />
-                </>
-              )}
-              {view === "options" && (
-                <>
-                  {g.fields.map((f) =>
-                    Array.isArray(f.kind) ? (
-                      <PanelSectionRow key={f.key}>
-                        <DropdownItem
-                          label={t(f.label)}
-                          selectedOption={cfg[f.key] || f.kind[0]}
-                          rgOptions={f.kind.map((v) => ({
-                            data: v,
-                            label: t(v),
-                          }))}
-                          onChange={(v) =>
-                            C((c) => ({ ...c, [f.key]: v.data }))
-                          }
-                        />
-                      </PanelSectionRow>
-                    ) : null,
-                  )}
-                  {g.fields.filter((f) => f.key === "cover").map(chooseField)}
-                  {g.installed ? (
-                    <Row
-                      primary
-                      label={t("Сохранить параметры")}
-                      disabled={busy || active}
-                      onClick={() =>
-                        run(async () => {
-                          await save(id, cfg);
-                          setStack((st) =>
-                            st.slice(0, st.lastIndexOf("game") + 1),
-                          );
-                        }, t("Параметры сохранены"))
-                      }
-                    />
-                  ) : (
-                    <Row
-                      primary
-                      label={t("Далее · проверить сборку")}
-                      onClick={() => go("review")}
-                    />
-                  )}
-                </>
-              )}
-              {view === "review" && (
-                <>
-                  {g.fields
-                    .filter((f) => cfg[f.key] || Array.isArray(f.kind))
-                    .map((f) => (
-                      <div className="pw-body" key={f.key}>
-                        <b>{t(f.label)}</b>
-                        <br />
-                        {Array.isArray(f.kind)
-                          ? t(cfg[f.key] || f.kind[0])
-                          : cfg[f.key]}
-                      </div>
-                    ))}
-                  {!g.installed && !cfg.cover && (
-                    <div className="pw-body">
-                      {t(
-                        "После сборки в Steam появится ярлык с обложкой по названию игры.",
-                      )}
-                    </div>
-                  )}
-                  <Row
-                    primary
-                    label={
-                      g.installed
-                        ? t("Запустить пересборку")
-                        : t("Собрать и добавить в Steam")
-                    }
-                    disabled={busy || active}
-                    detail={active ? t("Дождись текущей очереди") : undefined}
-                    onClick={() =>
-                      submit([id], g.installed ? "rebuild" : "install", {
-                        [id]: cfg,
-                      })
-                    }
-                  />
-                </>
-              )}
-            </>
+          {view === "library" && installed.length > 0 && (
+            <DialogButton
+              className="pw-library-select"
+              onClick={() => go("libraryActions")}
+            >
+              {t("Действия…")}
+            </DialogButton>
           )}
           {view === "batch" && (
-            <>
-              <Info
-                title={t(
-                  "Выбрано: {0} из {1}",
-                  selected.length,
-                  installed.length,
+            <DialogButton
+              className="pw-library-select"
+              disabled={!chosen.length || busy || active}
+              onClick={() => {
+                if (chosen.length && !busy && !active) go("batchReview");
+              }}
+            >
+              {t("Далее · {0}", chosen.length)}
+            </DialogButton>
+          )}
+        </header>
+        <div className="pw-content">
+          <PanelSection key={view}>
+            {msg && <Info title={t("Сообщение")} detail={diagnostic(msg)} />}
+            {view === "home" && (
+              <>
+                {currentJob && (
+                  <Row
+                    primary
+                    label={t("Сборка · {0}", title(currentJob.game))}
+                    detail={t(statuses[currentJob.status])}
+                    onClick={() => openJob(currentJob)}
+                  />
                 )}
-                detail={t("Отметь игры, затем выбери действие.")}
-              />
-              <Row
-                label={t("Обновить выбранные…")}
-                disabled={!selected.length || busy || active}
-                onClick={() => reviewBatch("update")}
-              />
-              <Row
-                label={t("Пересобрать выбранные…")}
-                disabled={!selected.length || busy || active}
-                onClick={() => reviewBatch("rebuild")}
-              />
-              {active && (
-                <Info
-                  title={t("Очередь занята")}
-                  detail={t(
-                    "Следующую сборку можно запустить после завершения текущей.",
-                  )}
-                />
-              )}
-              {sorted.map((game) => (
+                {!s.games.length ? (
+                  <Info title={t("Загружаю библиотеку…")} />
+                ) : updates.length ? (
+                  <Row
+                    primary={!active}
+                    label={t("Обновления · {0}", updates.length)}
+                    detail={updates
+                      .map((x) => x.title)
+                      .slice(0, 2)
+                      .join(" · ")}
+                    onClick={() => batch(true)}
+                  />
+                ) : (
+                  installed.length > 0 &&
+                  (!errors.length || unchecked.length > 0) && (
+                    <Row
+                      primary={!active}
+                      label={
+                        busy
+                          ? t("Проверяю версии…")
+                          : unchecked.length
+                            ? t("Проверить обновления")
+                            : t("Все игры актуальны")
+                      }
+                      detail={
+                        unchecked.length ? undefined : t("Проверить снова")
+                      }
+                      disabled={busy}
+                      onClick={() => doCheck(installed.map((x) => x.id))}
+                    />
+                  )
+                )}
+                {errors.length > 0 && (
+                  <Row
+                    label={t("Ошибки проверки · {0}", errors.length)}
+                    detail={errors
+                      .map((x) => x.title)
+                      .slice(0, 2)
+                      .join(" · ")}
+                    onClick={() => go("errors")}
+                  />
+                )}
+                {installed.length > 0 && (
+                  <Row
+                    label={t("Мои игры · {0}", installed.length)}
+                    strip={Object.values(covers).slice(0, 3)}
+                    onClick={() => go("library")}
+                  />
+                )}
                 <Row
-                  key={game.id}
-                  label={game.title}
+                  primary={!installed.length}
+                  label={
+                    installed.length
+                      ? t("Установить игру")
+                      : t("Установить первую игру")
+                  }
+                  onClick={() => go("catalog")}
+                />
+                <Row
+                  label={t("Очередь и история")}
                   detail={
-                    (selected.includes(game.id)
-                      ? t("☑ Выбрана")
-                      : t("☐ Выбрать")) +
-                    " · " +
-                    description(game)
+                    s.history[0]
+                      ? title(s.history[0].game) +
+                        " · " +
+                        t(statuses[s.history[0].status])
+                      : undefined
                   }
-                  cover={covers[game.id]}
-                  onClick={() =>
-                    M((previous) =>
-                      previous.includes(game.id)
-                        ? previous.filter((key) => key !== game.id)
-                        : [...previous, game.id],
-                    )
-                  }
+                  onClick={() => go("history")}
                 />
-              ))}
-            </>
-          )}
-          {view === "batchReview" && (
-            <>
-              <Info
-                title={t("Игр в очереди: {0}", selected.length)}
-                detail={selected.map(title).join(" · ")}
-              />
-              <Row
-                primary
-                label={
-                  batchMode === "rebuild"
-                    ? t("Запустить пересборку")
-                    : t("Запустить обновление")
-                }
-                disabled={!selected.length || busy || active}
-                onClick={() => submit(selected, batchMode)}
-              />
-            </>
-          )}
-          {view === "history" && (
-            <>
-              {!s.history.length && (
+              </>
+            )}
+            {view === "settings" && (
+              <>
                 <Info
-                  title={t("Очередь пуста")}
-                  detail={t(
-                    "Здесь появятся установки, обновления и пересборки через плагин.",
-                  )}
+                  title={t("Общие файлы консолей")}
+                  detail={t("Выбери один раз для всех совместимых портов.")}
                 />
-              )}
-              {jobs.map(jobRow)}
-              {s.history
-                .filter((j) => !jobs.includes(j))
-                .slice(0, allHistory ? 100 : 5)
-                .map(jobRow)}
-              {!allHistory && s.history.length - jobs.length > 5 && (
-                <Row
-                  label={t("Показать предыдущие сборки")}
-                  onClick={() => setAllHistory(true)}
-                />
-              )}
-            </>
-          )}
-          {view === "job" && job && (
-            <>
-              <Info
-                title={title(job.game)}
-                detail={t(actions[job.action]) + " · " + summary(job)}
-                tone={job.status === "error" ? "warn" : "good"}
-              />
-              {job.note && (
-                <div className="pw-body">
-                  {job.status === "error" || job.status === "current"
-                    ? diagnostic(job.note)
-                    : job.note}
-                </div>
-              )}
-              {job.status === "error" && (
-                <Row
-                  label={t("Проверить параметры игры")}
-                  onClick={() => {
-                    const x = s.games.find((x) => x.id === job.game);
-                    if (x) form(x);
+                {(Object.keys(consoles) as ConsoleScreen[]).map((key) => (
+                  <Row
+                    key={key}
+                    label={consoles[key]}
+                    detail={consoleFields[key]
+                      .map((k) =>
+                        t(
+                          s.games
+                            .flatMap((x) => x.fields)
+                            .find((f) => f.key === k)?.label || k,
+                        ),
+                      )
+                      .join(" · ")}
+                    onClick={() => go(key)}
+                  />
+                ))}
+                <DropdownItem
+                  label={t("Язык интерфейса")}
+                  selectedOption={language}
+                  rgOptions={[
+                    { data: "en", label: "English" },
+                    { data: "ru", label: "Русский" },
+                  ]}
+                  onChange={(v) => {
+                    chooseLanguage(v.data);
+                    setLanguage(v.data);
                   }}
                 />
-              )}
-              {progress && (
-                <div className="pw-body">
-                  <strong>
-                    {progress.label} · {progress.value}%
-                  </strong>
-                  <progress
-                    aria-label={progress.label}
-                    style={{ width: "100%", accentColor: "#65d4e9" }}
-                    value={progress.value}
-                    max={100}
+              </>
+            )}
+            {(view === "switchFiles" || view === "wiiFiles") && (
+              <>
+                {consoleFields[view].map((key) => {
+                  const f = s.games
+                    .flatMap((x) => x.fields)
+                    .find((f) => f.key === key);
+                  if (!f) return null;
+                  const games = s.games.filter((x) =>
+                    x.fields.some((field) => field.key === key),
+                  );
+                  return (
+                    <div key={key}>
+                      <Row
+                        label={t(f.label)}
+                        detail={shared[key] || t("Выбрать")}
+                        disabled={busy}
+                        onClick={() => pick(f, true)}
+                      />
+                      <div className="pw-body">
+                        {games.map((x) => x.title).join(" · ")}
+                      </div>
+                      {shared[key] && (
+                        <Row
+                          label={t("Сбросить выбор")}
+                          disabled={busy}
+                          onClick={() => run(() => setConsoleFile(key, ""))}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            )}
+            {view === "library" && (
+              <>
+                {sorted.map(listRow)}
+                {!installed.length && (
+                  <Row
+                    label={t("Открыть каталог")}
+                    onClick={() => go("catalog")}
                   />
-                </div>
-              )}
-              <Row
-                label={showLog ? t("Скрыть журнал") : t("Журнал сборщика")}
-                onClick={() => setShowLog(!showLog)}
-              />
-              {showLog && (
-                <div className="pw-body">
-                  {details ||
-                    (job.status === "queued"
-                      ? t("Ожидает своей очереди")
-                      : t("Пока нет вывода"))}
-                </div>
-              )}
-            </>
-          )}
-        </PanelSection>
+                )}
+              </>
+            )}
+            {view === "errors" && (
+              <>
+                {errors.length ? (
+                  <Row
+                    primary
+                    label={t("Проверить снова")}
+                    disabled={busy}
+                    onClick={() => doCheck(errors.map((x) => x.id))}
+                  />
+                ) : (
+                  <Info title={t("Ошибок проверки больше нет")} />
+                )}
+                {errors.map((x) => (
+                  <Row
+                    key={x.id}
+                    label={x.title}
+                    detail={diagnostic(x.error)}
+                    onClick={() => form(x)}
+                  />
+                ))}
+              </>
+            )}
+            {view === "catalog" && (
+              <>
+                {s.games
+                  .filter((x) => !x.installed && x.supported)
+                  .map(listRow)}
+                {!s.games.some((x) => !x.installed && x.supported) && (
+                  <Info
+                    title={t("Все доступные порты установлены")}
+                    detail={t("Параметры и пересборка доступны в «Мои игры».")}
+                  />
+                )}
+              </>
+            )}
+            {view === "game" && g && (
+              <>
+                <Info
+                  title={
+                    g.error
+                      ? t("Не удалось проверить версию")
+                      : available(g)
+                        ? t("Доступно обновление")
+                        : t("Установлено")
+                  }
+                  detail={diagnostic(g.error) || description(g)}
+                  tone={g.error ? "warn" : "good"}
+                />
+                {g.pending && (
+                  <Row
+                    primary
+                    label={t("Завершить добавление в Steam")}
+                    onClick={() => run(() => publish(id))}
+                  />
+                )}
+                {available(g) && (
+                  <Row
+                    primary
+                    label={t("Обновить до ") + short(norm(g.latest))}
+                    disabled={active || busy}
+                    onClick={() => submit([id], "update")}
+                  />
+                )}
+                <Row
+                  label={
+                    busy
+                      ? t("Проверяю…")
+                      : !g.supported
+                        ? t("Проверить релиз порта")
+                        : t("Проверить версию")
+                  }
+                  disabled={busy}
+                  onClick={() => doCheck([id])}
+                />
+                {g.notes && (
+                  <Row
+                    label={t("Что нового")}
+                    detail={short(norm(g.latest))}
+                    onClick={() => go("notes")}
+                  />
+                )}
+                {g.supported && (
+                  <>
+                    <Row
+                      label={t("Файлы и параметры")}
+                      onClick={() => go("files")}
+                    />
+                    <Row
+                      label={t("Пересобрать игру…")}
+                      disabled={active || busy}
+                      onClick={() => go("review")}
+                    />
+                  </>
+                )}
+                <div className="pw-body">{g.repo.replace("https://", "")}</div>
+              </>
+            )}
+            {view === "notes" && g && (
+              <>
+                <Info title={g.title} detail={g.latest} />
+                <div className="pw-body">{g.notes}</div>
+              </>
+            )}
+            {["files", "options", "review"].includes(view) && g && (
+              <>
+                <Info
+                  title={g.title}
+                  detail={
+                    view === "review" && g.installed
+                      ? t("Пересборка установленной игры")
+                      : g.installed
+                        ? t("Настройки установленной игры")
+                        : t(
+                            "Шаг {0} из {1}",
+                            steps.indexOf(view) + 1,
+                            steps.length,
+                          )
+                  }
+                />
+                {!g.installed && (
+                  <div className="pw-steps" aria-hidden="true">
+                    {steps.map((x, i) => (
+                      <i
+                        key={x}
+                        className={i <= steps.indexOf(view) ? "on" : ""}
+                      />
+                    ))}
+                  </div>
+                )}
+                {view === "files" && (
+                  <>
+                    {g.id === "wind" && (
+                      <DropdownItem
+                        label={t("Источник")}
+                        selectedOption={source}
+                        rgOptions={[
+                          { data: "dir", label: t("Подготовленная папка") },
+                          { data: "archive", label: t("Архив или образ") },
+                        ]}
+                        onChange={(v) => {
+                          if (v.data === source) return;
+                          setSource(v.data);
+                        }}
+                      />
+                    )}
+                    {g.id === "botw" && (
+                      <div className="pw-body">
+                        {t(
+                          "Выбери папку дампа Nintendo Switch с применённым обновлением 1.9.0. Внутри должны быть папки exefs и romfs.",
+                        )}
+                      </div>
+                    )}
+                    {g.id === "botw" && extra && (
+                      <div className="pw-body">
+                        {t(
+                          "DLC можно положить рядом в aoc1 и aoc2. До стабильного релиза используется номерная бета.",
+                        )}
+                      </div>
+                    )}
+                    {g.id === "sky" && (
+                      <div className="pw-body">
+                        {t(
+                          "Подготовленная папка должна содержать exefs и romfs.bin либо каталог romfs.",
+                        )}
+                      </div>
+                    )}
+                    {fieldRows
+                      .filter((f) => !consoleFor(f.key))
+                      .filter(
+                        (f) =>
+                          !f.optional ||
+                          requiredField(g, f, cfg, source) ||
+                          ["dir", "archive"].includes(f.key) ||
+                          cfg[f.key] ||
+                          extra,
+                      )
+                      .map(chooseField)}
+                    {platform && (
+                      <Info
+                        title={t("Общие файлы · {0}", consoles[platform])}
+                      />
+                    )}
+                    {fieldRows
+                      .filter((f) => consoleFor(f.key))
+                      .map((f) => (
+                        <div key={f.key}>
+                          <Row
+                            label={t(f.label)}
+                            detail={
+                              cfg[f.key]
+                                ? (inherits(f.key)
+                                    ? t("Из настроек {0}", consoles[platform!])
+                                    : t("Для этой игры")) +
+                                  " · " +
+                                  cfg[f.key].split("/").pop()
+                                : t(
+                                    "Выбрать для {0} · {1}",
+                                    consoles[platform!],
+                                    requiredField(g, f, cfg, source)
+                                      ? t("Требуется")
+                                      : t("Необязательно"),
+                                  )
+                            }
+                            disabled={busy}
+                            onClick={() =>
+                              cfg[f.key] || shared[f.key]
+                                ? setEditFile(editFile === f.key ? "" : f.key)
+                                : pick(f, true)
+                            }
+                          />
+                          {(editFile === f.key ||
+                            (extra && !cfg[f.key] && !shared[f.key])) && (
+                            <>
+                              <Row
+                                label={t("Выбрать для этой игры")}
+                                onClick={() => pick(f)}
+                              />
+                              <Row
+                                label={t(
+                                  "Заменить для всех игр {0}",
+                                  consoles[platform!],
+                                )}
+                                detail={t("Для игр, использующих общий файл")}
+                                disabled={busy}
+                                onClick={() => pick(f, true)}
+                              />
+                              {f.optional && cfg[f.key] && (
+                                <Row
+                                  label={t("Пропустить для этой игры")}
+                                  onClick={() =>
+                                    C((c) => ({ ...c, [f.key]: "" }))
+                                  }
+                                />
+                              )}
+                              {!inherits(f.key) && (
+                                <Row
+                                  label={t("Использовать общий файл")}
+                                  onClick={() =>
+                                    C((c) => ({ ...c, [f.key]: "@console" }))
+                                  }
+                                />
+                              )}
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    {(fieldRows.some(
+                      (f) => consoleFor(f.key) && !cfg[f.key] && !shared[f.key],
+                    ) ||
+                      shortWizard ||
+                      g.id === "botw" ||
+                      fieldRows.some(
+                        (f) =>
+                          !consoleFor(f.key) &&
+                          f.optional &&
+                          !requiredField(g, f, cfg, source) &&
+                          !cfg[f.key] &&
+                          !["dir", "archive"].includes(f.key),
+                      )) && (
+                      <Row
+                        label={
+                          extra
+                            ? t("Скрыть дополнительные файлы")
+                            : t("Дополнительные файлы")
+                        }
+                        onClick={() => setExtra(!extra)}
+                      />
+                    )}
+                    {shortWizard &&
+                      (extra || cfg.cover) &&
+                      g.fields
+                        .filter((f) => f.key === "cover")
+                        .map(chooseField)}
+                    <Row
+                      primary
+                      label={
+                        missing.length
+                          ? t("Выбрать: {0}", t(missing[0].label))
+                          : shortWizard
+                            ? t("Далее · проверить сборку")
+                            : t("Далее · параметры")
+                      }
+                      detail={
+                        missing.length
+                          ? t("Осталось выбрать: ") +
+                            missing.map((f) => t(f.label)).join(", ")
+                          : undefined
+                      }
+                      disabled={busy}
+                      onClick={() =>
+                        missing.length
+                          ? pick(missing[0], !!consoleFor(missing[0].key))
+                          : go(shortWizard ? "review" : "options")
+                      }
+                    />
+                  </>
+                )}
+                {view === "options" && (
+                  <>
+                    {g.fields.map((f) =>
+                      Array.isArray(f.kind) ? (
+                        <PanelSectionRow key={f.key}>
+                          <DropdownItem
+                            label={t(f.label)}
+                            selectedOption={cfg[f.key] || f.kind[0]}
+                            rgOptions={f.kind.map((v) => ({
+                              data: v,
+                              label: t(v),
+                            }))}
+                            onChange={(v) =>
+                              C((c) => ({ ...c, [f.key]: v.data }))
+                            }
+                          />
+                        </PanelSectionRow>
+                      ) : null,
+                    )}
+                    {g.fields.filter((f) => f.key === "cover").map(chooseField)}
+                    {g.installed ? (
+                      <Row
+                        primary
+                        label={t("Сохранить параметры")}
+                        disabled={busy || active}
+                        onClick={() =>
+                          run(async () => {
+                            await save(id, submitted);
+                            setStack((st) =>
+                              st.slice(0, st.lastIndexOf("game") + 1),
+                            );
+                          }, t("Параметры сохранены"))
+                        }
+                      />
+                    ) : (
+                      <Row
+                        primary
+                        label={t("Далее · проверить сборку")}
+                        onClick={() => go("review")}
+                      />
+                    )}
+                  </>
+                )}
+                {view === "review" && (
+                  <>
+                    {g.fields
+                      .filter((f) => config[f.key] || Array.isArray(f.kind))
+                      .map((f) =>
+                        Array.isArray(f.kind) ? (
+                          <div className="pw-body" key={f.key}>
+                            <b>{t(f.label)}</b>
+                            <br />
+                            {t(config[f.key] || f.kind[0])}
+                          </div>
+                        ) : (
+                          <Row
+                            key={f.key}
+                            label={t(f.label)}
+                            detail={
+                              expandedPath === f.key
+                                ? config[f.key]
+                                : config[f.key]
+                                    .split("/")
+                                    .filter(Boolean)
+                                    .slice(-2)
+                                    .join("/")
+                            }
+                            onClick={() =>
+                              setExpandedPath(
+                                expandedPath === f.key ? "" : f.key,
+                              )
+                            }
+                          />
+                        ),
+                      )}
+                    {!g.installed && !cfg.cover && (
+                      <div className="pw-body">
+                        {t(
+                          "После сборки в Steam появится ярлык с обложкой по названию игры.",
+                        )}
+                      </div>
+                    )}
+                    <Row
+                      primary
+                      label={
+                        g.installed
+                          ? t("Запустить пересборку")
+                          : t("Собрать и добавить в Steam")
+                      }
+                      disabled={busy || active}
+                      detail={active ? t("Дождись текущей очереди") : undefined}
+                      onClick={() =>
+                        submit([id], g.installed ? "rebuild" : "install", {
+                          [id]: submitted,
+                        })
+                      }
+                    />
+                  </>
+                )}
+              </>
+            )}
+            {view === "libraryActions" && (
+              <>
+                <Row
+                  label={t("Обновить")}
+                  detail={
+                    updates.length
+                      ? t("Доступно обновлений: {0}", updates.length)
+                      : t("Проверить версии установленных игр")
+                  }
+                  onClick={() => batch(true)}
+                />
+                <Row
+                  label={t("Пересобрать")}
+                  detail={t("Заново собрать выбранные игры")}
+                  onClick={() => batch(false)}
+                />
+              </>
+            )}
+            {view === "batch" && (
+              <>
+                {candidates.map((game) => (
+                  <Row
+                    key={game.id}
+                    label={game.title}
+                    detail={
+                      (selected.includes(game.id)
+                        ? t("☑ Выбрана")
+                        : t("☐ Выбрать")) +
+                      " · " +
+                      description(game)
+                    }
+                    cover={covers[game.id]}
+                    onClick={() =>
+                      M((previous) =>
+                        previous.includes(game.id)
+                          ? previous.filter((key) => key !== game.id)
+                          : [...previous, game.id],
+                      )
+                    }
+                  />
+                ))}
+                {batchMode === "update" && !candidates.length && (
+                  <Info
+                    title={
+                      errors.length || unchecked.length
+                        ? t("Есть непроверенные версии")
+                        : t("Нет доступных обновлений")
+                    }
+                  />
+                )}
+                {batchMode === "update" && (
+                  <Row
+                    label={
+                      busy ? t("Проверяю версии…") : t("Проверить обновления")
+                    }
+                    disabled={busy}
+                    onClick={() => doCheck(installed.map((x) => x.id))}
+                  />
+                )}
+                {active && (
+                  <Row
+                    label={t("Очередь занята")}
+                    detail={t("Очередь и история")}
+                    onClick={() => go("history")}
+                  />
+                )}
+              </>
+            )}
+            {view === "batchReview" && (
+              <>
+                <Info
+                  title={
+                    batchMode === "rebuild"
+                      ? t("Выбрано для пересборки: {0}", chosen.length)
+                      : t("Выбрано для обновления: {0}", chosen.length)
+                  }
+                  detail={chosen.map(title).join(" · ")}
+                />
+                <Row
+                  primary
+                  label={
+                    batchMode === "rebuild"
+                      ? t("Запустить пересборку")
+                      : t("Запустить обновление")
+                  }
+                  disabled={!chosen.length || busy || active}
+                  onClick={() => submit(chosen, batchMode)}
+                />
+              </>
+            )}
+            {view === "history" && (
+              <>
+                {!s.history.length && (
+                  <Info
+                    title={t("Очередь пуста")}
+                    detail={t(
+                      "Здесь появятся установки, обновления и пересборки через плагин.",
+                    )}
+                  />
+                )}
+                {jobs.length > 0 && <strong>{t("Сейчас")}</strong>}
+                {jobs.map(jobRow)}
+                {s.history.length > jobs.length && (
+                  <strong>{t("Завершено")}</strong>
+                )}
+                {s.history
+                  .filter((j) => !jobs.includes(j))
+                  .slice(0, allHistory ? 100 : 5)
+                  .map(jobRow)}
+                {!allHistory && s.history.length - jobs.length > 5 && (
+                  <Row
+                    label={t("Показать предыдущие сборки")}
+                    onClick={() => setAllHistory(true)}
+                  />
+                )}
+              </>
+            )}
+            {view === "job" && job && (
+              <>
+                <Info
+                  title={title(job.game)}
+                  detail={t(actions[job.action]) + " · " + summary(job)}
+                  tone={job.status === "error" ? "warn" : "good"}
+                />
+                {job.status === "error" && (
+                  <Row
+                    label={t("Проверить параметры игры")}
+                    onClick={() => {
+                      const x = s.games.find((x) => x.id === job.game);
+                      if (x) form(x);
+                    }}
+                  />
+                )}
+                {job.note && (
+                  <div className="pw-body">
+                    {job.status === "error" || job.status === "current"
+                      ? diagnostic(job.note)
+                      : job.note}
+                  </div>
+                )}
+                {progress && (
+                  <div className="pw-body">
+                    <strong>
+                      {progress.label} · {progress.value}%
+                    </strong>
+                    <progress
+                      aria-label={progress.label}
+                      style={{ width: "100%", accentColor: "#65d4e9" }}
+                      value={progress.value}
+                      max={100}
+                    />
+                  </div>
+                )}
+                <Row
+                  label={showLog ? t("Скрыть журнал") : t("Журнал сборщика")}
+                  onClick={() => setShowLog(!showLog)}
+                />
+                {showLog && (
+                  <div className="pw-body">
+                    {details ||
+                      (job.status === "queued"
+                        ? t("Ожидает своей очереди")
+                        : t("Пока нет вывода"))}
+                  </div>
+                )}
+              </>
+            )}
+          </PanelSection>
+        </div>
       </Focusable>
     </div>
   );
@@ -1293,17 +1685,67 @@ function WorkshopIcon() {
     </svg>
   );
 }
-export default definePlugin(() => ({
-  name: "Port Workshop",
-  titleView: (
+function WorkshopTitle() {
+  const [stack, setStack] = panel.stack.useValue();
+  const home = stack[stack.length - 1] === "home";
+  return (
     <div
       id="pw-host-title"
-      style={{ flex: 0.9, display: "flex", alignItems: "center", gap: 8 }}
+      style={{
+        paddingBottom: 6,
+        flex: 1,
+        minWidth: 0,
+        display: "flex",
+        alignItems: "center",
+        gap: 5,
+      }}
     >
       <WorkshopIcon />
-      Port Workshop
+      <span
+        style={{
+          flex: 1,
+          whiteSpace: "nowrap",
+          fontSize: 18,
+          lineHeight: "24px",
+        }}
+      >
+        Port Workshop
+      </span>
+      {home && (
+        <DialogButton
+          className="pw-settings"
+          aria-label={t("Настройки")}
+          onOKActionDescription={t("Настройки")}
+          onClick={() =>
+            setStack((st) =>
+              st[st.length - 1] === "home" ? [...st, "settings"] : st,
+            )
+          }
+        >
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="m9.5 3 .6-1h3.8l.6 2 2 .9 2-.5 1.9 3.3-1.4 1.5.2 2.3 1.4 1.5-1.9 3.3-2-.5-2 1-.7 2.2h-3.8l-.6-2.2-2-1-2 .5-1.9-3.3 1.4-1.5v-2.3L3.7 8.7l1.9-3.3 2 .5 2-.9z"
+              transform="translate(0 1)"
+            />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </DialogButton>
+      )}
     </div>
-  ),
+  );
+}
+export default definePlugin(() => ({
+  name: "Port Workshop",
+  titleView: <WorkshopTitle />,
   icon: <WorkshopIcon />,
   content: <Panel />,
 }));
