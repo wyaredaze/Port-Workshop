@@ -36,6 +36,8 @@
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii, ревизия 0: Северная Америка RMGE01, Европа RMGP01 или Япония RMGJ01. Образы: ISO, RVZ, WIA, WBFS, CISO или GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube, США, GMSE01 ревизии 0. Выберите образ ISO, GCM или Dolphin CISO. |
 
+**L4 открывает меню настроек порта** в Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Astral Chain, Luigi’s Mansion и Super Mario Galaxy (Nebula).
+
 Хотите добавить игру? [Как предложить порт](docs/request-a-port.ru.md).
 
 ## Выбор игровых файлов
@@ -60,24 +62,6 @@ Port Workshop — независимый плагин сообщества дл�
 В **Мои игры → Импорт сохранений** можно выбрать файл сохранения в формате порта или папку со структурой указанного каталога. Для отдельного слота выберите его подпапку. Перед заменой создаётся резервная копия. **Удалить игру** показывает пути установки, переносит их вместе с содержимым в корзину и удаляет ярлык Steam. Резервные копии сохранений хранятся в `~/.local/share/port-workshop/save-backups/`.
 
 Для Wind Waker HD выберите папку, WUA, WUX или WUD и нажмите **Пересобрать**, чтобы использовать новый дамп. Если источник не выбран, порт пересобирается из установленных файлов.
-
-## Управление Steam Deck
-
-При создании ярлыка Port Workshop применяет к встроенному контроллеру профиль игры. В основе профиля — стандартное управление геймпадом, с дополнительными действиями на L4 и R4. Для ранее установленной игры откройте **Мои игры → Настроить управление Steam Deck**. Плагин сохраняет выбранную вручную раскладку и выключенный Steam Input.
-
-| Игра | L4 | R4 |
-| --- | --- | --- |
-| Breath of the Wild | M · карта | Tab · инвентарь |
-| Tears of the Kingdom | Q · способности | G · отсоединить деталь |
-| Astral Chain | LB | RB |
-| The Wind Waker HD | F1 · настройки | View / Select |
-| Skyward Sword HD | LB | Нажатие правого стика |
-| Twilight Princess | X | Y |
-| Luigi’s Mansion | F1 · параметры | RB |
-| Super Mario Galaxy | F1 · настройки | A |
-| Bloodborne | B | Нажатие правого стика |
-| Super Mario Sunshine | M · карта | A |
-| God of War · Chains of Olympus / Ghost of Sparta | Удерживать U · вращение против часовой | Удерживать O · вращение по часовой |
 
 ## Разработка
 

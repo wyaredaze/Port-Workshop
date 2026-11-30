@@ -150,6 +150,7 @@ class Plugin:
                     error=error or latest.get("error", ""),
                     fields=fields,
                     config=old.get("config", {}),
+                    menu_grip=k in controller_profiles.MENU_KEYS,
                     pending=old.get("link_pending", False),
                     supported=p["asset"] != "windows",
                 )
@@ -306,6 +307,17 @@ class Plugin:
             f.seek(max(0, p.stat().st_size - 4000))
             return f.read().decode(errors="replace")
 
+    async def legacy_control_ids(self):
+        result = {}
+        for k in PORTS:
+            if (controller_profiles.TEMPLATES / f"port_workshop_{k}_neptune_v1.vdf").is_file():
+                old = detect(k)
+                if old:
+                    ids = old.get("ids") or existing_id(k)
+                    if len(ids) == 1:
+                        result[k] = ids[0]
+        return result
+
     async def controller_profile(self, k):
         if k not in PORTS or not (old := detect(k)):
             raise ValueError("Game is not installed")
@@ -330,6 +342,7 @@ class Plugin:
             exe=r["launch"],
             ids=r.get("ids") or existing_id(k),
             cover=image,
+            menu_grip=k in controller_profiles.MENU_KEYS,
             controls_pending=r.get("controls_pending", False),
             needs_cover=r.get("needs_cover", not bool(r.get("ids"))),
         )

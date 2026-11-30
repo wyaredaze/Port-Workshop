@@ -36,6 +36,8 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii Rev 0: North America RMGE01, Europe RMGP01 or Japan RMGJ01. Disc images: ISO, RVZ, WIA, WBFS, CISO or GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube USA, GMSE01 Rev 0. Select an ISO, GCM or Dolphin CISO image. |
 
+**Press L4 to open the port settings menu** in Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Astral Chain, Luigi’s Mansion, and Super Mario Galaxy (Nebula).
+
 Missing a game? [Request a port](docs/request-a-port.md).
 
 ## Choosing game files
@@ -60,24 +62,6 @@ Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd ses
 **My games → Import saves** accepts a native save file or a folder with the same layout as the displayed save directory. Choose a slot subfolder if needed. Matching files are backed up before replacement. **Uninstall game** previews the installation paths and moves their contents to Trash, then removes the Steam shortcut. Save backups are kept in `~/.local/share/port-workshop/save-backups/`.
 
 For Wind Waker HD, selecting a folder, WUA, WUX or WUD and choosing **Rebuild** imports that source. With no source selected, the port rebuilds from the installed game files.
-
-## Steam Deck controls
-
-When creating a shortcut, Port Workshop applies a game profile to the built-in controller. It uses the gamepad layout with two extra bindings on L4 and R4. For an existing installation, open **My games → Set up Steam Deck controls**. The plugin respects manually selected layouts and disabled Steam Input.
-
-| Game | L4 | R4 |
-| --- | --- | --- |
-| Breath of the Wild | M · Map | Tab · Inventory |
-| Tears of the Kingdom | Q · Abilities | G · Detach fused part |
-| Astral Chain | LB | RB |
-| The Wind Waker HD | F1 · Settings | View / Select |
-| Skyward Sword HD | LB | Right stick click |
-| Twilight Princess | X | Y |
-| Luigi’s Mansion | F1 · Options | RB |
-| Super Mario Galaxy | F1 · Settings | A |
-| Bloodborne | B | Right stick click |
-| Super Mario Sunshine | M · Map | A |
-| God of War · Chains of Olympus / Ghost of Sparta | Hold U · Rotate counterclockwise | Hold O · Rotate clockwise |
 
 ## Game files and storage
 

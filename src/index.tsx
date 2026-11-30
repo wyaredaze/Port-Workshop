@@ -36,6 +36,7 @@ type Game = {
   config: Config;
   pending: boolean;
   supported: boolean;
+  menu_grip: boolean;
 };
 type Job = {
   num: number;
@@ -82,6 +83,7 @@ type Link = {
   cover: string;
   needs_cover: boolean;
   controls_pending: boolean;
+  menu_grip: boolean;
 };
 const shortcut = callable<[string], Link | null>("shortcut");
 const linked = callable<[string, number, boolean], boolean>("linked");
@@ -355,7 +357,8 @@ function capsule(title: string) {
   return c.toDataURL("image/png").split(",")[1];
 }
 const controllerProfile = callable<[string], {url: string; ids: number[]}>("controller_profile");
-async function configureControls(k: string, shortcutId?: number) {
+const legacyControlIds = callable<[], Record<string, number>>("legacy_control_ids");
+async function configureControls(k: string, shortcutId?: number, migrateOnly = false) {
   const {url, ids} = await controllerProfile(k);
   const id = shortcutId ?? (ids.length === 1 ? ids[0] : undefined);
   if (!id) throw Error(t("Не удалось однозначно определить ярлык Steam"));
@@ -367,8 +370,10 @@ async function configureControls(k: string, shortcutId?: number) {
   const get = () => steam.SteamClient.Input.GetConfigForAppAndController(id, index);
   const current = await get();
   if (!current?.URL) throw Error(t("Steam ещё загружает раскладку"));
+  const legacy = current.URL === `template://port_workshop_${k}_neptune_v1.vdf`;
+  if (migrateOnly && !legacy) return;
   if (current.URL === url) return t("Раскладка Port Workshop активна");
-  if (!current.bConfigurationEnabled || !current.URL.startsWith("default://"))
+  if (!current.bConfigurationEnabled || (!legacy && !current.URL.startsWith("default://")))
     return t("Сохранена текущая настройка Steam Input");
   store.SetActiveConfigForApp(id, index, url, false);
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -416,7 +421,7 @@ async function publish(k: string) {
       0,
     );
   }
-  if (created || data.controls_pending) await configureControls(k, id);
+  if (data.menu_grip && (created || data.controls_pending)) await configureControls(k, id);
   await linked(k, id, true);
 }
 // Decky can unmount the panel while its modal still owns the picker promise.
@@ -464,6 +469,14 @@ const panel = {
   showLog: sessionValue(false),
 };
 function Panel() {
+  useEffect(() => {
+    void legacyControlIds().then(async ids => {
+      for (const [k, id] of Object.entries(ids)) {
+        try { await configureControls(k, id, true); }
+        catch (error) { console.warn("Port Workshop controller migration", k, error); }
+      }
+    }).catch(error => console.warn("Port Workshop controller migration", error));
+  }, []);
   const [expandedPath, setExpandedPath] = useState("");
   const [language, setLanguage] = useState(getLanguage);
   const [s, S] = panel.s.useValue();
@@ -1409,9 +1422,9 @@ function Panel() {
                       disabled={active || busy}
                       onClick={() => go("review")}
                     />
-                    <Row label={t("Настроить управление Steam Deck")}
-                      detail={t("Применить профиль игры к стандартной раскладке. Своя раскладка сохранится.")}
-                      disabled={active || busy} onClick={() => run(() => configureControls(id))} />
+                    {g.menu_grip && <Row label={t("L4 · меню порта")}
+                      detail={t("Назначить открытие настроек порта на L4")}
+                      disabled={active || busy} onClick={() => run(() => configureControls(id))} />}
                     <Row label={t("Импорт сохранений")} disabled={active || busy} onClick={() => openManagement("saves")} />
                     <Row label={t("Удалить игру…")} disabled={active || busy} onClick={() => openManagement("remove")} />
                   </>
