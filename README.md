@@ -6,7 +6,13 @@ Build native game ports from your own files, add them to Steam and update severa
 
 **[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.8/PortWorkshop-0.2.8.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
 
-[![Updates](docs/screenshots/preview/en-overview.png)](docs/screenshots/en-overview.png) [![Game files](docs/screenshots/preview/en-install.png)](docs/screenshots/en-install.png) [![Select games](docs/screenshots/preview/en-selection.png)](docs/screenshots/en-selection.png) [![Build progress](docs/screenshots/preview/en-build.png)](docs/screenshots/en-build.png)
+| Browse the port catalog | Select games to update | Track build results |
+|:---:|:---:|:---:|
+| [![Nine available ports in the Port Workshop catalog on Steam Deck](docs/screenshots/en-catalog.png)](docs/screenshots/en-catalog.png) | [![Two installed games selected for update](docs/screenshots/en-selection.png)](docs/screenshots/en-selection.png) | [![Build history with previous and new versions](docs/screenshots/en-result.png)](docs/screenshots/en-result.png) |
+
+Port Workshop 0.2.8 in Steam Deck Gaming Mode. The demo library uses original cover art and sample build records.
+
+[Update overview](docs/screenshots/en-overview.png) · [Install a port](docs/screenshots/en-install.png) · [Build progress](docs/screenshots/en-build.png)
 
 ## Install
 
