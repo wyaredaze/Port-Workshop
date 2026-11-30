@@ -1,10 +1,8 @@
-# Port Workshop — Steam Deck native game port manager
+# <img src="docs/screenshots/port-workshop.svg" width="36" height="36" alt=""> Port Workshop
 
-**English** · [Русский](README.ru.md)
+Build native game ports from your own files, add them to your Steam library, and update them together in Steam Deck Gaming Mode.
 
-Build native game ports from your own files, add them to Steam and update several games at once — all from the Steam Deck Quick Access menu.
-
-**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.25/PortWorkshop-0.2.25.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
+**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.25/PortWorkshop-0.2.25.zip)** · [Quick start](#quick-start) · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
 
 <p>
 <a href="docs/screenshots/en-overview.png"><img src="docs/screenshots/preview/en-overview.png" alt="Port library and available updates" width="24%"></a>
@@ -15,43 +13,17 @@ Build native game ports from your own files, add them to Steam and update severa
 
 Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample library and original cover art. Select a screenshot to enlarge.
 
-## Install
+## Quick start
 
-Port Workshop is an independent community plugin for Decky Loader. The interface supports English and Russian. Switch languages using the settings gear in the home screen header. Set shared console files under Settings, or choose them during installation. Compatible ports reuse these paths. Select a configured file to change it for one game or for every game using the shared path.
-
-Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd session. Ports built from Git also need rootless Podman for the Debian build container.
-
-1. Download the install ZIP from [GitHub Releases](https://github.com/wyaredaze/Port-Workshop/releases/latest), or build it locally using the instructions below.
-2. Open Decky settings. If the Developer section is hidden, enable Developer Mode.
-3. Choose **Developer → Install Plugin from ZIP**, select the install ZIP, then open **Port Workshop** in Quick Access.
-
-## Using the plugin
-
-| Task | Where to go |
-| --- | --- |
-| Install a port | Choose **Install a game**. Pick a port, select the required files, review the build options, and confirm. Open the panel after the build to finish adding the Steam shortcut. You can supply a local PNG or JPEG cover or use the generated title card. |
-| Check for updates | The first row on the home screen shows available updates or lets you check again. Open a game under **My games** to check just that port or read its release notes. |
-| Update or rebuild | Open **Updates**, select games, press **Next**, then confirm the update. To rebuild, open **My games → Actions… → Rebuild**, choose the games, press **Next**, review the list and start the rebuild. |
-| Follow a build | Open **Queue and history** to see the queue, versions and results. Open a job for progress, release notes and the build log. Jobs run sequentially and continue when the panel is closed. After an interruption you can retry the job. |
-
-### Installing Breath of the Wild
-
-Open **Install a game → Zelda · Breath of the Wild** and choose the source for your Nintendo Switch copy.
-
-| What you have | What to select |
-| --- | --- |
-| An NSP or XCI file | Choose **Game file (NSP/XCI) → Choose game dump (NSP/XCI)**. If the dump already includes update **1.9.0** and your Switch settings have `prod.keys`, the game file is all you need to select. If the update is separate, select its NSP in **Update 1.9.0 (NSP)**. Port Workshop extracts the files locally. |
-| An extracted 1.9.0 dump | Choose **Game dump folder** and select the parent folder containing both `exefs/` and `romfs/`. This path needs no keys. |
-
-**Optional files** opens a separate screen explaining each item. For example, select `title.keys` if the extractor requests a title key, or supply artwork for the Steam shortcut.
-
-Select a key or firmware entry to open its own screen. The header names the file, and the status shows whether it comes from console settings or a game override. **Choose for this game** changes only that port. **Replace for all Nintendo Switch games** updates the shared path for games using it. Back returns focus to the same entry.
+1. **Install the plugin.** [Download the Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.25/PortWorkshop-0.2.25.zip). In Decky settings, choose **Developer → Install Plugin from ZIP** and select the archive. If Developer is hidden, enable Developer Mode.
+2. **Choose your game.** In Gaming Mode, press **…** and open **Decky → Port Workshop → Install a game**. Select a port. The wizard shows which files that game needs.
+3. **Build and play.** Review the settings and select **Build and add to Steam**. Follow progress in **Queue and history**. Once the build finishes, open Port Workshop to finish adding the shortcut, then launch the game from your Steam library.
 
 ## Supported games
 
 | Game | Upstream port | Files to prepare |
 | --- | --- | --- |
-| The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch NSP/XCI with local prod.keys (add the 1.9.0 update NSP if separate), or an extracted 1.9.0 dump |
+| The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch NSP/XCI with local prod.keys (add the 1.9.0 update NSP if separate), or an extracted 1.9.0 dump. [Choose a source](#installing-breath-of-the-wild) |
 | The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | NSP/XCI, update and local prod.keys |
 | The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Prepared folder, WUA, or WUX/WUD with local keys |
 | The Legend of Zelda: Skyward Sword HD | [SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp) | Prepared ExeFS and RomFS |
@@ -65,6 +37,32 @@ Select a key or firmware entry to open its own screen. The header names the file
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | US GMSE01 Rev 0 disc |
 
 Missing a game? [Request a port](docs/request-a-port.md).
+
+## Installing Breath of the Wild
+
+Open **Install a game → Zelda · Breath of the Wild** and choose the source for your Nintendo Switch copy.
+
+| What you have | What to select |
+| --- | --- |
+| An NSP or XCI file | Choose **Game file (NSP/XCI) → Choose game dump (NSP/XCI)**. If the dump already includes update **1.9.0** and your Switch settings have `prod.keys`, the game file is all you need to select. If the update is separate, select its NSP in **Update 1.9.0 (NSP)**. Port Workshop extracts the files locally. |
+| An extracted 1.9.0 dump | Choose **Game dump folder** and select the parent folder containing both `exefs/` and `romfs/`. This path needs no keys. |
+
+**Optional files** opens a separate screen explaining each item. For example, select `title.keys` if the extractor requests a title key, or supply artwork for the Steam shortcut.
+
+Select a key or firmware entry to open its own screen. The header names the file, and the status shows whether it comes from console settings or a game override. **Choose for this game** changes only that port. **Replace for all Nintendo Switch games** updates the shared path for games using it. Back returns focus to the same entry.
+
+## Using the plugin
+
+| Task | Where to go |
+| --- | --- |
+| Install a port | Choose **Install a game**. Pick a port, select the required files, review the build options, and confirm. Open the panel after the build to finish adding the Steam shortcut. You can supply a local PNG or JPEG cover or use the generated title card. |
+| Check for updates | The first row on the home screen shows available updates or lets you check again. Open a game under **My games** to check just that port or read its release notes. |
+| Update or rebuild | Open **Updates**, select games, press **Next**, then confirm the update. To rebuild, open **My games → Actions… → Rebuild**, choose the games, press **Next**, review the list and start the rebuild. |
+| Follow a build | Open **Queue and history** to see the queue, versions and results. Open a job for progress, release notes and the build log. Jobs run sequentially and continue when the panel is closed. After an interruption you can retry the job. |
+
+Port Workshop is an independent community plugin for Decky Loader. The interface supports English and Russian. Switch languages using the settings gear in the home screen header. Set shared console files under Settings, or choose them during installation. Compatible ports reuse these paths. Select a configured file to change it for one game or for every game using the shared path.
+
+Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd session. Ports built from Git also need rootless Podman for the Debian build container.
 
 ## Game files and storage
 
