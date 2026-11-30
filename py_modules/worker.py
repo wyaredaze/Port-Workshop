@@ -93,6 +93,7 @@ def build(item):
     record["config"].update(dict.fromkeys(item.get("inherited", []), "@console"))
     record.update(
         ids=ids,
+        controls_pending=old.get("controls_pending", False),
         link_pending=not old
         or old["launch"] != record["launch"]
         or bool(old.get("link_pending")),

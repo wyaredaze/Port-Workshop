@@ -61,6 +61,24 @@ Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd ses
 
 For Wind Waker HD, selecting a folder, WUA, WUX or WUD and choosing **Rebuild** imports that source. With no source selected, the port rebuilds from the installed game files.
 
+## Steam Deck controls
+
+When creating a shortcut, Port Workshop applies a game profile to the built-in controller. It uses the gamepad layout with two extra bindings on L4 and R4. For an existing installation, open **My games → Set up Steam Deck controls**. The plugin respects manually selected layouts and disabled Steam Input.
+
+| Game | L4 | R4 |
+| --- | --- | --- |
+| Breath of the Wild | M · Map | Tab · Inventory |
+| Tears of the Kingdom | Q · Abilities | G · Detach fused part |
+| Astral Chain | LB | RB |
+| The Wind Waker HD | F1 · Settings | View / Select |
+| Skyward Sword HD | LB | Right stick click |
+| Twilight Princess | X | Y |
+| Luigi’s Mansion | F1 · Options | RB |
+| Super Mario Galaxy | F1 · Settings | A |
+| Bloodborne | B | Right stick click |
+| Super Mario Sunshine | M · Map | A |
+| God of War · Chains of Olympus / Ghost of Sparta | Hold U · Rotate counterclockwise | Hold O · Rotate clockwise |
+
 ## Game files and storage
 
 Each adapter asks for its own inputs. Skyward Sword uses prepared ExeFS and RomFS. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.

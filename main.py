@@ -14,6 +14,7 @@ from catalog import HOME, PORTS, FIELDS, url
 from storage import DATA, db, read, put, detect, records, release, existing_id
 from builders import inputs, atomic
 import game_files
+import controller_profiles
 
 
 def user_session_env():
@@ -305,6 +306,11 @@ class Plugin:
             f.seek(max(0, p.stat().st_size - 4000))
             return f.read().decode(errors="replace")
 
+    async def controller_profile(self, k):
+        if k not in PORTS or not (old := detect(k)):
+            raise ValueError("Game is not installed")
+        return dict(url=controller_profiles.prepare(k), ids=old.get("ids") or existing_id(k))
+
     async def shortcut(self, k):
         r = read("records", k)
         if not r.get("link_pending"):
@@ -324,13 +330,14 @@ class Plugin:
             exe=r["launch"],
             ids=r.get("ids") or existing_id(k),
             cover=image,
+            controls_pending=r.get("controls_pending", False),
             needs_cover=r.get("needs_cover", not bool(r.get("ids"))),
         )
 
     async def linked(self, k, appid, done):
         r = read("records", k)
         r.setdefault("needs_cover", not bool(r.get("ids")))
-        r.update(ids=[int(appid)], link_pending=not done)
+        r.update(ids=[int(appid)], link_pending=not done, controls_pending=not done)
         put("records", k, r)
         return True
 

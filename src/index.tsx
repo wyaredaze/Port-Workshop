@@ -81,6 +81,7 @@ type Link = {
   ids: number[];
   cover: string;
   needs_cover: boolean;
+  controls_pending: boolean;
 };
 const shortcut = callable<[string], Link | null>("shortcut");
 const linked = callable<[string, number, boolean], boolean>("linked");
@@ -353,6 +354,32 @@ function capsule(title: string) {
   g.fillText(line, 44, y);
   return c.toDataURL("image/png").split(",")[1];
 }
+const controllerProfile = callable<[string], {url: string; ids: number[]}>("controller_profile");
+async function configureControls(k: string, shortcutId?: number) {
+  const {url, ids} = await controllerProfile(k);
+  const id = shortcutId ?? (ids.length === 1 ? ids[0] : undefined);
+  if (!id) throw Error(t("Не удалось однозначно определить ярлык Steam"));
+  const steam = window as any;
+  const store = steam.controllerConfiguratorStore;
+  const index = store?.m_controllerList?.find((device: {eControllerType: number}) =>
+    device.eControllerType === 4)?.nControllerIndex;
+  if (index == null) throw Error(t("Встроенный контроллер Steam Deck недоступен"));
+  const get = () => steam.SteamClient.Input.GetConfigForAppAndController(id, index);
+  const current = await get();
+  if (!current?.URL) throw Error(t("Steam ещё загружает раскладку"));
+  if (current.URL === url) return t("Раскладка Port Workshop активна");
+  if (!current.bConfigurationEnabled || !current.URL.startsWith("default://"))
+    return t("Сохранена текущая настройка Steam Input");
+  store.SetActiveConfigForApp(id, index, url, false);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const selected = await get();
+    if (selected?.URL === url || selected?.ProgenitorURL === url)
+      return t("Раскладка Port Workshop активна");
+  }
+  throw Error(t("Steam не подтвердил применение раскладки"));
+}
+
 async function publish(k: string) {
   const data = await shortcut(k);
   if (!data) return;
@@ -360,10 +387,20 @@ async function publish(k: string) {
   if (data.ids.length > 1)
     throw Error(t("Найдено несколько ярлыков. Выбери один аккаунт Steam."));
   let id = data.ids[0];
+  const created = !id;
   if (!id) {
     id = await apps.AddShortcut(data.title, data.exe, "", "");
     if (!id) throw Error(t("Steam не создал ярлык"));
     await linked(k, id, false);
+  }
+  if (created || data.controls_pending) {
+    // Steam Input initially uses the executable basename (often "launch.sh") as its layout key.
+    await apps.SetShortcutName(id, data.title);
+    const store = (window as any).appStore;
+    for (let attempt = 0; store?.GetAppOverviewByAppID(id)?.display_name !== data.title; attempt++) {
+      if (attempt === 24) throw Error(t("Steam ещё загружает ярлык"));
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
   }
   apps.SetShortcutExe(id, '"' + data.exe + '"');
   apps.SetShortcutStartDir(
@@ -379,6 +416,7 @@ async function publish(k: string) {
       0,
     );
   }
+  if (created || data.controls_pending) await configureControls(k, id);
   await linked(k, id, true);
 }
 // Decky can unmount the panel while its modal still owns the picker promise.
@@ -579,9 +617,9 @@ function Panel() {
     B(true);
     T("");
     try {
-      await fn();
+      const result = await fn();
       await refresh();
-      T(message);
+      T(message || (typeof result === "string" ? result : ""));
     } catch (e) {
       T(String(e));
     } finally {
@@ -1371,6 +1409,9 @@ function Panel() {
                       disabled={active || busy}
                       onClick={() => go("review")}
                     />
+                    <Row label={t("Настроить управление Steam Deck")}
+                      detail={t("Применить профиль игры к стандартной раскладке. Своя раскладка сохранится.")}
+                      disabled={active || busy} onClick={() => run(() => configureControls(id))} />
                     <Row label={t("Импорт сохранений")} disabled={active || busy} onClick={() => openManagement("saves")} />
                     <Row label={t("Удалить игру…")} disabled={active || busy} onClick={() => openManagement("remove")} />
                   </>
