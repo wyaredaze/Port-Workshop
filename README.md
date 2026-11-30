@@ -23,29 +23,22 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 
 | Game | Upstream port | Files to prepare |
 | --- | --- | --- |
-| The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch NSP/XCI with local prod.keys (add the 1.9.0 update NSP if separate), or an extracted 1.9.0 dump. [Choose a source](#installing-breath-of-the-wild) |
-| The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | NSP/XCI, update and local prod.keys |
-| The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Prepared folder, WUA, or WUX/WUD with local keys |
-| The Legend of Zelda: Skyward Sword HD | [SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp) | Prepared ExeFS and RomFS |
-| The Legend of Zelda: Twilight Princess | [dusklight](https://github.com/TwilitRealm/dusklight) | Disc image supported by Dusklight |
-| Astral Chain | [astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) | NSP/XCI and local prod.keys, optional update |
-| Bloodborne | [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) | Extracted game folder with eboot.bin |
-| God of War: Chains of Olympus | [gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) | PSP disc image |
-| God of War: Ghost of Sparta | [gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) | PSP disc image |
-| Luigi’s Mansion | [luigis-mansion-recompiled](https://github.com/rob646464/luigis-mansion-recompiled) | Disc image and matching region |
-| Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Disc image |
-| Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | US GMSE01 Rev 0 disc |
+| The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch 1.9.0. Select NSP/XCI and prod.keys; add the 1.9.0 NSP if separate. For an extracted dump, choose the folder containing exefs/ and romfs/. |
+| The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | Switch base game (NSP/XCI/NSZ/XCZ), prod.keys and an NSP/NSZ update: 1.1.0, 1.2.1 or 1.4.3. |
+| The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Wii U, USA/EUR/JPN, base version 0. Choose a folder with code/, content/ and meta/, or a WUA. WUX/WUD images also need the disc key and Wii U common key. |
+| The Legend of Zelda: Skyward Sword HD | [SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp) | Switch 1.0.0 or 1.0.1. Choose a folder with exefs/ (main, sdk, subsdk0, subsdk1) and either romfs.bin or romfs/. Apply the desired update before import. |
+| The Legend of Zelda: Twilight Princess | [dusklight](https://github.com/TwilitRealm/dusklight) | GameCube or Wii retail disc, ISO or RVZ. All commercial releases except the Korean Wii disc are supported. |
+| Astral Chain | [astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) | Switch base game 1.0.0 (XCI/NSP), update 1.0.1 (NSP) and prod.keys. The update is required for a first install. |
+| Bloodborne | [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) | PS4 with update 1.09. Select the folder containing the original eboot.bin. Verified by bbport: US CUSA00900 and EU GOTY CUSA03173. Other editions must pass its executable check. [Compatibility](https://github.com/ayozetr/bloodborne_linux/blob/0.70-linux.9/docs/COMPATIBILITY.md) |
+| God of War: Chains of Olympus | [gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) | PSP ISO/CHD. US UCUS98653; European UCES00842 has preview support in the upstream 1.6.0 release. |
+| God of War: Ghost of Sparta | [gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) | PSP ISO/CHD. US UCUS98737; European UCES01401 and UCES01473 (v1.01) have preview support upstream. |
+| Luigi’s Mansion | [luigis-mansion-recompiled](https://github.com/rob646464/luigis-mansion-recompiled) | GameCube Rev 0, e.g. ISO/GCM/RVZ. Match the region setting to the disc: USA GLME01, PAL GLMP01 or Japan GLMJ01. |
+| Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii Rev 0: North America RMGE01, Europe RMGP01 or Japan RMGJ01. Disc images: ISO, RVZ, WIA, WBFS, CISO or GCZ. |
+| Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube USA, GMSE01 Rev 0. Select an ISO, GCM or Dolphin CISO image. |
 
 Missing a game? [Request a port](docs/request-a-port.md).
 
-## Installing Breath of the Wild
-
-Open **Install a game → Zelda · Breath of the Wild** and choose the source for your Nintendo Switch copy.
-
-| What you have | What to select |
-| --- | --- |
-| An NSP or XCI file | Choose **Game file (NSP/XCI) → Choose game dump (NSP/XCI)**. If the dump already includes update **1.9.0** and your Switch settings have `prod.keys`, the game file is all you need to select. If the update is separate, select its NSP in **Update 1.9.0 (NSP)**. Port Workshop extracts the files locally. |
-| An extracted 1.9.0 dump | Choose **Game dump folder** and select the parent folder containing both `exefs/` and `romfs/`. This path needs no keys. |
+## Choosing game files
 
 **Optional files** opens a separate screen explaining each item. For example, select `title.keys` if the extractor requests a title key, or supply artwork for the Steam shortcut.
 
