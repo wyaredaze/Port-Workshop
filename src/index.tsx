@@ -57,7 +57,7 @@ const consoles: Record<ConsoleScreen, string> = {
   wiiFiles: "Wii U",
 };
 const setConsoleFile = callable<[string, string], boolean>("set_console_file");
-type Snapshot = { consoleFiles?: Config; games: Game[]; history: Job[] };
+type Snapshot = { removedLinks?: Record<string, number[]>; consoleFiles?: Config; games: Game[]; history: Job[] };
 const artwork = callable<[string[]], Record<string, string>>("artwork");
 const snapshot = callable<[], Snapshot>("snapshot");
 const check = callable<[string[]], boolean>("check");
@@ -65,6 +65,14 @@ const enqueue = callable<[string[], string, Record<string, Config>], boolean>(
   "enqueue",
 );
 const save = callable<[string, Config], boolean>("save_config");
+type Management = { saves: string[]; files: string[] };
+const management = callable<[string], Management>("game_management");
+const manageFiles = callable<[string, string, string, string], string | number[]>("manage_files");
+const finishRemoval = callable<[string], boolean>("finish_removal");
+async function removeLinks(key: string, ids: number[]) {
+  for (const appid of ids) await (window as any).SteamClient.Apps.RemoveShortcut(appid);
+  await finishRemoval(key);
+}
 const tail = callable<[number], string>("log_tail");
 const recover = callable<[], boolean>("recover");
 type Link = {
@@ -108,6 +116,8 @@ type Screen =
   | "batch"
   | "history"
   | "job"
+  | "saves"
+  | "remove"
   | "notes";
 function Row({
   label,
@@ -243,13 +253,15 @@ const inputHints: Record<string, Record<string, string>> = {
 function requiredField(g: Game, f: Field, c: Config, source: string) {
   if (g.id === "botw" && source === "base")
     return ["base", "keys"].includes(f.key);
+  if (g.id === "wind" && ["common_key", "disc_key"].includes(f.key))
+    return source === "archive" && /\.(wux|wud)$/i.test(c.archive || "");
+  if (["totk", "astral"].includes(g.id) && (c.base || c.update))
+    return ["base", "update", "keys"].includes(f.key);
   if (g.installed) return false;
   if (g.id === "botw")
     return f.key === source || (source === "base" && f.key === "keys");
   if (g.id === "wind") {
     if (f.key === "dir" || f.key === "archive") return f.key === source;
-    if (["common_key", "disc_key"].includes(f.key))
-      return source === "archive" && /\.(wux|wud)$/i.test(c.archive || "");
   }
   return !f.optional && !Array.isArray(f.kind);
 }
@@ -405,6 +417,9 @@ const panel = {
   details: sessionValue(""),
   batchMode: sessionValue<"update" | "rebuild">("update"),
   source: sessionValue("dir"),
+  manage: sessionValue<Management>({ saves: [], files: [] }),
+  destination: sessionValue(""),
+  importSource: sessionValue(""),
   editFile: sessionValue(""),
   jobNum: sessionValue(0),
   allHistory: sessionValue(false),
@@ -423,6 +438,9 @@ function Panel() {
   const [details, D] = panel.details.useValue();
   const [batchMode, setBatchMode] = panel.batchMode.useValue();
   const [source, setSource] = panel.source.useValue();
+  const [manage, setManage] = panel.manage.useValue();
+  const [destination, setDestination] = panel.destination.useValue();
+  const [importSource, setImportSource] = panel.importSource.useValue();
   const [editFile, setEditFile] = panel.editFile.useValue();
   const [jobNum, setJobNum] = panel.jobNum.useValue();
   const [allHistory, setAllHistory] = panel.allHistory.useValue();
@@ -697,7 +715,7 @@ function Panel() {
       : g?.id === "botw" && f.key === "base"
         ? t("Выбрать дамп игры (NSP/XCI)")
         : t(f.label);
-  const pick = async (f: Field, common = false) => {
+  const pick = async (f: Field, common = false, onPick?: (path: string) => void, start?: string) => {
     if (pickerOpen) return;
     pickerOpen = true;
     const generation = draftGeneration;
@@ -710,9 +728,9 @@ function Panel() {
       const path = (common ? shared : cfg)[f.key] || "";
       const p = await openFilePicker(
         f.kind === "folder" ? 1 : 0,
-        path.includes("/")
+        start || (path.includes("/")
           ? path.slice(0, path.lastIndexOf("/")) || "/"
-          : "/home/deck",
+          : "/home/deck"),
         true,
         true,
         undefined,
@@ -722,7 +740,8 @@ function Panel() {
       );
       const chosen = p?.realpath || p?.path;
       if (chosen && stillHere()) {
-        if (common)
+        if (onPick) onPick(chosen);
+        else if (common)
           await run(async () => {
             await setConsoleFile(f.key, chosen);
             if (
@@ -771,6 +790,13 @@ function Panel() {
       setStack(["home", "history"]);
       setAllHistory(false);
     });
+  const openManagement = (screen: "saves" | "remove") => run(async () => {
+    const data = await management(id);
+    setManage(data);
+    setDestination(data.saves[0]);
+    setImportSource("");
+    go(screen);
+  });
   const doCheck = (ids: string[]) => run(() => check(ids));
   const progress = logJob?.status === "running" ? logProgress(details) : null;
   const title = (key: string) =>
@@ -795,6 +821,8 @@ function Panel() {
       batchMode === "update" ? t("Обновление игр") : t("Пересборка игр"),
     history: t("Очередь и история"),
     job: t("Подробности сборки"),
+    saves: t("Импорт сохранений"),
+    remove: t("Удаление игры"),
     notes: t("Изменения в релизе"),
   };
   const priority = (x: Game) =>
@@ -1239,6 +1267,9 @@ function Panel() {
             )}
             {view === "library" && (
               <>
+                {Object.entries(s.removedLinks || {}).map(([key, ids]) =>
+                  <Row key={key} label={t("Удалить оставшийся ярлык Steam")} detail={title(key)}
+                    onClick={() => run(() => removeLinks(key, ids))} />)}
                 {sorted.map(listRow)}
                 {!installed.length && (
                   <Row
@@ -1340,9 +1371,52 @@ function Panel() {
                       disabled={active || busy}
                       onClick={() => go("review")}
                     />
+                    <Row label={t("Импорт сохранений")} disabled={active || busy} onClick={() => openManagement("saves")} />
+                    <Row label={t("Удалить игру…")} disabled={active || busy} onClick={() => openManagement("remove")} />
                   </>
                 )}
                 <div className="pw-body">{g.repo.replace("https://", "")}</div>
+              </>
+            )}
+            {view === "saves" && g && (
+              <>
+                <Info title={g.title} detail={t("Выберите сохранение в формате порта или папку с содержимым каталога сохранений. Перед импортом закройте игру.")} />
+                {manage.saves.length > 1 && <DropdownItem label={t("Куда импортировать")} selectedOption={destination}
+                  rgOptions={manage.saves.map(path => ({data: path, label: path.split("/").slice(-2).join("/")}))}
+                  onChange={choice => setDestination(choice.data)} />}
+                <Row label={t("Каталог сохранений")} detail={destination} onClick={() =>
+                  pick({key: "destination", label: "Каталог сохранений", kind: "folder", optional: false}, false,
+                    path => {
+                      if (manage.saves.some(root => path === root || path.startsWith(root + "/"))) setDestination(path);
+                      else T(t("Выберите подпапку каталога сохранений игры"));
+                    }, destination)} />
+                {["file", "folder"].map(kind => {
+                  const label = kind === "file" ? "Выбрать файл сохранения" : "Выбрать папку сохранений";
+                  return <Row key={kind} label={t(label)} onClick={() => pick({key: "import", label, kind, optional: false}, false, setImportSource)} />;
+                })}
+                {importSource && <Info title={t("Источник")} detail={importSource} />}
+                <Row primary label={t("Импортировать")} disabled={!importSource || active || busy}
+                  detail={t("Совпадающие файлы будут заменены. Резервные копии хранятся в ~/.local/share/port-workshop/save-backups.")}
+                  onClick={() => run(async () => {
+                    await manageFiles(id, "import", destination, importSource);
+                    back();
+                  }, t("Сохранения импортированы"))} />
+              </>
+            )}
+            {view === "remove" && g && (
+              <>
+                <Info title={g.title} detail={t("Закройте игру. Указанные пути вместе с содержимым переместятся в корзину. Ярлык будет удалён из Steam.")} />
+                {manage.files.map(path => <div key={path} className="pw-body">{path}</div>)}
+                <Info title={t("Сохранения")} detail={t("Копия сохранений из удаляемой папки останется в ~/.local/share/port-workshop/save-backups.")} />
+                <Row label={t("Отмена")} onClick={back} />
+                <Row label={t("Переместить в корзину")} disabled={active || busy || !manage.files.length}
+                  onClick={() => run(async () => {
+                    const apps = (window as any).SteamClient.Apps;
+                    if (typeof apps.RemoveShortcut !== "function") throw Error(t("Steam недоступен"));
+                    const ids = await manageFiles(id, "remove", "", "") as number[];
+                    setStack(["home", "library"]);
+                    await removeLinks(id, ids);
+                  }, t("Игра удалена"))} />
               </>
             )}
             {view === "notes" && g && (

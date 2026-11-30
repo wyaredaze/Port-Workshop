@@ -16,6 +16,26 @@ export function chooseLanguage(value: Language) {
   } catch {}
 }
 const english: Record<string, string> = {
+  "Выберите подпапку каталога сохранений игры": "Choose a folder inside this game’s save directory",
+  "Удалить оставшийся ярлык Steam": "Remove remaining Steam shortcut",
+  "Импорт сохранений": "Import saves",
+  "Удаление игры": "Uninstall game",
+  "Удалить игру…": "Uninstall game\u2026",
+  "Выберите сохранение в формате порта или папку с содержимым каталога сохранений. Перед импортом закройте игру.": "Close the game. Choose a native save file or a folder containing the contents of the save directory.",
+  "Куда импортировать": "Import destination",
+  "Каталог сохранений": "Save directory",
+  "Выбрать файл сохранения": "Choose save file",
+  "Выбрать папку сохранений": "Choose save folder",
+  "Импортировать": "Import",
+  "Совпадающие файлы будут заменены. Резервные копии хранятся в ~/.local/share/port-workshop/save-backups.": "Matching files will be replaced. Backups are stored in ~/.local/share/port-workshop/save-backups.",
+  "Сохранения импортированы": "Saves imported",
+  "Закройте игру. Указанные пути вместе с содержимым переместятся в корзину. Ярлык будет удалён из Steam.": "Close the game. These paths and their contents will move to Trash. The Steam shortcut will be removed.",
+  "Сохранения": "Saves",
+  "Копия сохранений из удаляемой папки останется в ~/.local/share/port-workshop/save-backups.": "Saves inside the removed folder are backed up to ~/.local/share/port-workshop/save-backups.",
+  "Отмена": "Cancel",
+  "Переместить в корзину": "Move to Trash",
+  "Steam недоступен": "Steam is unavailable",
+  "Игра удалена": "Game uninstalled",
   "Общие файлы консолей": "Shared console files",
   "Выбери один раз для всех совместимых портов.":
     "Choose once for all compatible ports.",

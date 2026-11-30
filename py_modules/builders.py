@@ -100,6 +100,10 @@ def inputs(k, raw, installed):
         }[k]
         if len(header) < 8 or header[:6].decode("ascii", errors="replace") not in supported or header[7] != 0:
             raise ValueError(f"{PORTS[k]['name']}: {', '.join(supported)} (Rev 0)")
+    if k in ("astral", "totk") and (c.get("base") or c.get("update")):
+        for field in ("base", "update", "keys"):
+            if not c.get(field):
+                raise ValueError("Требуется: " + FIELDS[field][0])
     if k == "astral" and c.get("update") and Path(c["update"]).suffix.lower() != ".nsp":
         raise ValueError("Требуется обновление в формате NSP")
     if k == "wind" and c.get("archive") and Path(c["archive"]).suffix.lower() not in (".wua", ".wux", ".wud"):
@@ -107,7 +111,8 @@ def inputs(k, raw, installed):
     if k == "wind" and c.get("dir"):
         source = Path(c["dir"])
         checked_file(source / "code/cking.rpx")
-        if not all((source / name).is_dir() for name in ("content", "meta")):
+        checked_file(source / "meta/meta.xml")
+        if not (source / "content").is_dir():
             raise ValueError("Нужна папка с code, content и meta")
     if k == "sky" and c.get("dir"):
         source = Path(c["dir"])
@@ -117,8 +122,8 @@ def inputs(k, raw, installed):
             raise ValueError("Нужен файл romfs.bin или папка romfs")
     if k == "bb" and c.get("dir"):
         checked_file(Path(c["dir"]) / "eboot.bin")
-    if k == "wind" and not installed:
-        if bool(c.get("dir")) == bool(c.get("archive")):
+    if k == "wind":
+        if (c.get("dir") and c.get("archive")) or (not installed and not (c.get("dir") or c.get("archive"))):
             raise ValueError("Выбери папку игры или один WUA/WUX/WUD")
         if c.get("archive", "").lower().endswith((".wux", ".wud")) and not (
             c.get("disc_key") and c.get("common_key")
@@ -376,6 +381,7 @@ def install(k, r, c, old, stage, rebuild=False):
             source = c.get("dir")
             use_source = source and (
                 not old
+                or rebuild
                 or source != old.get("config", {}).get("dir")
                 or not (folder / "extracted/exefs/main").is_file()
             )
@@ -402,13 +408,18 @@ def install(k, r, c, old, stage, rebuild=False):
                 marker = folder / PORTS[k]["marker"]
                 state = json.loads(marker.read_text())
                 shutil.copy2(marker, stage / "previous-install.json")
-                for step in ("lift", "compile", "prepare"):
+                steps = ["lift", "compile", "prepare"]
+                # The upstream cache can skip a newly selected base when the update is unchanged.
+                if c.get("base") and c.get("update") and c.get("keys"):
+                    steps.append("extract")
+                    state["inputs"] = {}
+                for step in steps:
                     state["steps"].pop(step, None)
                 atomic(marker, json.dumps(state))
             run(command + ["-m", "installer", "--dest", folder, *flags], pkg)
             args = [checked_file(folder / ("astralchain" if k == "astral" else "totk"))]
         elif k == "wind":
-            if old:
+            if old and (not rebuild or not (c.get("dir") or c.get("archive"))):
                 flags = ["--repair"]
             elif c.get("dir"):
                 flags = ["--game-dir", c["dir"]]

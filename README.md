@@ -57,6 +57,10 @@ Port Workshop is an independent community plugin for Decky Loader. The interface
 
 Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd session. Ports built from Git also need rootless Podman for the Debian build container.
 
+**My games → Import saves** accepts a native save file or a folder with the same layout as the displayed save directory. Choose a slot subfolder if needed. Matching files are backed up before replacement. **Uninstall game** previews the installation paths and moves their contents to Trash, then removes the Steam shortcut. Save backups are kept in `~/.local/share/port-workshop/save-backups/`.
+
+For Wind Waker HD, selecting a folder, WUA, WUX or WUD and choosing **Rebuild** imports that source. With no source selected, the port rebuilds from the installed game files.
+
 ## Game files and storage
 
 Each adapter asks for its own inputs. Skyward Sword uses prepared ExeFS and RomFS. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.

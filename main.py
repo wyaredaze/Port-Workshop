@@ -13,6 +13,7 @@ sys.path.insert(0, str(MOD))
 from catalog import HOME, PORTS, FIELDS, url
 from storage import DATA, db, read, put, detect, records, release, existing_id
 from builders import inputs, atomic
+import game_files
 
 
 def user_session_env():
@@ -152,7 +153,7 @@ class Plugin:
                     supported=p["asset"] != "windows",
                 )
             )
-        return dict(games=rows, history=records(), consoleFiles=console_paths())
+        return dict(games=rows, history=records(), consoleFiles=console_paths(), removedLinks=read("settings", "removed_links"))
 
     async def set_console_file(self, key, value):
         if key not in CONSOLE_FIELDS:
@@ -196,6 +197,44 @@ class Plugin:
         put("records", k, old)
         return True
 
+    async def game_management(self, k):
+        if k not in PORTS or not (old := detect(k)):
+            raise ValueError("Game is not installed")
+        roots = game_files.save_roots(k, old)
+        roots.sort(key=lambda path: not path.is_dir())
+        return dict(saves=[str(path.resolve()) for path in roots], files=list(map(str, game_files.targets(k, old))))
+
+    async def manage_files(self, k, action, target, source):
+        if k not in PORTS or action not in ("import", "remove") or os.geteuid() == 0:
+            raise ValueError("Invalid game file action")
+        async with self.lock:
+            with closing(db()) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
+                if conn.execute("SELECT 1 FROM jobs WHERE status IN ('queued','running')").fetchone():
+                    raise ValueError("Дождись завершения текущей очереди")
+                old = detect(k)
+                if not old:
+                    raise ValueError("Game is not installed")
+                paths = game_files.targets(k, old) + [Path(old["folder"]), Path(old["launch"])]
+                await asyncio.to_thread(game_files.ensure_closed, [p.resolve() for p in paths])
+                if action == "import":
+                    return await asyncio.to_thread(game_files.import_save, k, old, target, source)
+                ids = existing_id(k) or old.get("ids", [])
+                await asyncio.to_thread(game_files.uninstall, k, old)
+                conn.execute("DELETE FROM records WHERE id=?", (k,))
+                pending = read("settings", "removed_links")
+                if ids:
+                    pending[k] = ids
+                    conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("removed_links", json.dumps(pending)))
+                return ids
+
+    async def finish_removal(self, k):
+        async with self.lock:
+            pending = read("settings", "removed_links")
+            pending.pop(k, None)
+            put("settings", "removed_links", pending)
+        return True
+
     async def enqueue(self, ids, action, config):
         if action not in ("install", "update", "rebuild") or not ids:
             raise ValueError("Выбери игру")
@@ -212,6 +251,8 @@ class Plugin:
                 for k in dict.fromkeys(ids):
                     if k not in PORTS or PORTS[k]["asset"] == "windows":
                         raise ValueError("Нет сборщика SteamOS")
+                    if k in read("settings", "removed_links"):
+                        raise ValueError("Finish removing the Steam shortcut in My games")
                     old = detect(k)
                     if bool(old) == (action == "install"):
                         raise ValueError(
