@@ -36,7 +36,7 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii Rev 0: North America RMGE01, Europe RMGP01 or Japan RMGJ01. Disc images: ISO, RVZ, WIA, WBFS, CISO or GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube USA, GMSE01 Rev 0. Select an ISO, GCM or Dolphin CISO image. |
 
-**Press L4 to open the port settings menu** in Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Astral Chain, Luigi’s Mansion, and Super Mario Galaxy (Nebula).
+**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, use the port settings in the launcher before starting the game.
 
 Missing a game? [Request a port](docs/request-a-port.md).
 

@@ -25,6 +25,7 @@ const english: Record<string, string> = {
   "Раскладка Port Workshop активна": "Port Workshop layout is active",
   "Сохранена текущая настройка Steam Input": "Your current Steam Input setting was kept",
   "Steam не подтвердил применение раскладки": "Steam did not confirm the layout change",
+  "Сначала поставьте игру на паузу, затем нажмите L4": "Pause the game first, then press L4",
   "L4 · меню порта": "L4 · Port menu",
   "Назначить открытие настроек порта на L4": "Assign the port settings menu to L4",
   "Импорт сохранений": "Import saves",

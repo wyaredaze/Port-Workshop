@@ -1423,7 +1423,7 @@ function Panel() {
                       onClick={() => go("review")}
                     />
                     {g.menu_grip && <Row label={t("L4 · меню порта")}
-                      detail={t("Назначить открытие настроек порта на L4")}
+                      detail={t(id === "sms" ? "Сначала поставьте игру на паузу, затем нажмите L4" : "Назначить открытие настроек порта на L4")}
                       disabled={active || busy} onClick={() => run(() => configureControls(id))} />}
                     <Row label={t("Импорт сохранений")} disabled={active || busy} onClick={() => openManagement("saves")} />
                     <Row label={t("Удалить игру…")} disabled={active || busy} onClick={() => openManagement("remove")} />

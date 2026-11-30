@@ -36,7 +36,7 @@
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii, ревизия 0: Северная Америка RMGE01, Европа RMGP01 или Япония RMGJ01. Образы: ISO, RVZ, WIA, WBFS, CISO или GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube, США, GMSE01 ревизии 0. Выберите образ ISO, GCM или Dolphin CISO. |
 
-**L4 открывает меню настроек порта** в Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Astral Chain, Luigi’s Mansion и Super Mario Galaxy (Nebula).
+**L4 открывает меню порта** в Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion и Super Mario Galaxy (Nebula). В **Super Mario Sunshine** сначала поставьте игру на паузу, затем нажмите **L4**. В **God of War: Chains of Olympus** и **Ghost of Sparta** настройки порта доступны в лаунчере до запуска игры.
 
 Хотите добавить игру? [Как предложить порт](docs/request-a-port.ru.md).
 

@@ -150,7 +150,7 @@ class Plugin:
                     error=error or latest.get("error", ""),
                     fields=fields,
                     config=old.get("config", {}),
-                    menu_grip=k in controller_profiles.MENU_KEYS,
+                    menu_grip=k in controller_profiles.MENU_BINDINGS,
                     pending=old.get("link_pending", False),
                     supported=p["asset"] != "windows",
                 )
@@ -342,7 +342,7 @@ class Plugin:
             exe=r["launch"],
             ids=r.get("ids") or existing_id(k),
             cover=image,
-            menu_grip=k in controller_profiles.MENU_KEYS,
+            menu_grip=k in controller_profiles.MENU_BINDINGS,
             controls_pending=r.get("controls_pending", False),
             needs_cover=r.get("needs_cover", not bool(r.get("ids"))),
         )
