@@ -4,7 +4,7 @@
 
 Build native game ports from your own files, add them to Steam and update several games at once — all from the Steam Deck Quick Access menu.
 
-**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.19/PortWorkshop-0.2.19.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
+**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.20/PortWorkshop-0.2.20.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
 
 <p>
 <a href="docs/screenshots/en-overview.png"><img src="docs/screenshots/preview/en-overview.png" alt="Port library and available updates" width="24%"></a>

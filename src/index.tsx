@@ -635,13 +635,17 @@ function Panel() {
       clearTimeout(timer);
     };
   }, [view, logJob?.num, logJob?.status]);
+  const fileLabel = (f: Field) =>
+    g?.id === "botw" && f.key === "dir"
+      ? t("Выбрать папку с дампом игры")
+      : t(f.label);
   const pick = async (f: Field, common = false) => {
     if (pickerOpen) return;
     pickerOpen = true;
     const generation = draftGeneration;
     const route = panel.stack.read();
     const panelDocument = navRoot.current?.ownerDocument;
-    lastFocus[view] = t(f.label);
+    lastFocus[view] = fileLabel(f);
     const stillHere = () =>
       generation === draftGeneration && route === panel.stack.read();
     try {
@@ -689,7 +693,7 @@ function Panel() {
           return;
         const field = Array.from(
           root.querySelectorAll<HTMLElement>("[data-pw-label]"),
-        ).find((el) => el.dataset.pwLabel === t(f.label));
+        ).find((el) => el.dataset.pwLabel === fileLabel(f));
         field
           ?.closest<HTMLElement>('button,[role="button"],[tabindex]')
           ?.focus();
@@ -774,10 +778,17 @@ function Panel() {
   const chooseField = (f: Field) => (
     <div key={f.key}>
       <Row
-        label={t(f.label)}
+        label={fileLabel(f)}
         detail={
-          g?.id === "botw" && f.key === "dir" && !cfg.dir
-            ? t("Switch 1.9.0 · папка с exefs и romfs")
+          g?.id === "botw" && f.key === "dir"
+            ? [
+                cfg.dir?.split("/").filter(Boolean).pop(),
+                t(
+                  "Нужен дамп версии для Nintendo Switch с обновлением 1.9.0. В выбранной папке должны лежать папки exefs и romfs.",
+                ),
+              ]
+                .filter(Boolean)
+                .join(" · ")
             : cfg[f.key]
               ? cfg[f.key].split("/").pop()
               : g && requiredField(g, f, cfg, source)
@@ -1231,13 +1242,6 @@ function Panel() {
                         }}
                       />
                     )}
-                    {g.id === "botw" && (
-                      <div className="pw-body">
-                        {t(
-                          "Выбери папку дампа Nintendo Switch с применённым обновлением 1.9.0. Внутри должны быть папки exefs и romfs.",
-                        )}
-                      </div>
-                    )}
                     {g.id === "botw" && extra && (
                       <div className="pw-body">
                         {t(
@@ -1359,28 +1363,32 @@ function Panel() {
                       g.fields
                         .filter((f) => f.key === "cover")
                         .map(chooseField)}
-                    <Row
-                      primary
-                      label={
-                        missing.length
-                          ? t("Выбрать: {0}", t(missing[0].label))
-                          : shortWizard
-                            ? t("Далее · проверить сборку")
-                            : t("Далее · параметры")
-                      }
-                      detail={
-                        missing.length
-                          ? t("Осталось выбрать: ") +
-                            missing.map((f) => t(f.label)).join(", ")
-                          : undefined
-                      }
-                      disabled={busy}
-                      onClick={() =>
-                        missing.length
-                          ? pick(missing[0], !!consoleFor(missing[0].key))
-                          : go(shortWizard ? "review" : "options")
-                      }
-                    />
+                    {!(
+                      g.id === "botw" && missing.some((f) => f.key === "dir")
+                    ) && (
+                      <Row
+                        primary
+                        label={
+                          missing.length
+                            ? t("Выбрать: {0}", t(missing[0].label))
+                            : shortWizard
+                              ? t("Далее · проверить сборку")
+                              : t("Далее · параметры")
+                        }
+                        detail={
+                          missing.length
+                            ? t("Осталось выбрать: ") +
+                              missing.map((f) => t(f.label)).join(", ")
+                            : undefined
+                        }
+                        disabled={busy}
+                        onClick={() =>
+                          missing.length
+                            ? pick(missing[0], !!consoleFor(missing[0].key))
+                            : go(shortWizard ? "review" : "options")
+                        }
+                      />
+                    )}
                   </>
                 )}
                 {view === "options" && (

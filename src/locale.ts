@@ -35,8 +35,9 @@ const english: Record<string, string> = {
   "Выбрать для этой игры": "Choose for this game",
   "Заменить для всех игр {0}": "Replace for all {0} games",
   "Для игр, использующих общий файл": "Applies to games using the shared file",
-  "Выбери папку дампа Nintendo Switch с применённым обновлением 1.9.0. Внутри должны быть папки exefs и romfs.":
-    "Select the Nintendo Switch dump folder with update 1.9.0 applied. It must contain the exefs and romfs folders.",
+  "Выбрать папку с дампом игры": "Choose the game dump folder",
+  "Нужен дамп версии для Nintendo Switch с обновлением 1.9.0. В выбранной папке должны лежать папки exefs и romfs.":
+    "Use a Nintendo Switch game dump with update 1.9.0 applied. Choose the folder that contains both exefs and romfs.",
   "DLC можно положить рядом в aoc1 и aoc2. До стабильного релиза используется номерная бета.":
     "DLC can go alongside them in aoc1 and aoc2. The port currently uses a numbered beta.",
   Действия: "Actions",

@@ -4,7 +4,7 @@
 
 Собирайте нативные порты из своих игровых файлов, добавляйте их в Steam и обновляйте сразу несколько игр через меню быстрого доступа Steam Deck.
 
-**[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.19/PortWorkshop-0.2.19.zip)** · **[Установить на Steam Deck](#установка)** · [12 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md)
+**[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.20/PortWorkshop-0.2.20.zip)** · **[Установить на Steam Deck](#установка)** · [12 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md)
 
 <p>
 <a href="docs/screenshots/overview.png"><img src="docs/screenshots/preview/overview.png" alt="Библиотека портов и доступные обновления" width="24%"></a>
