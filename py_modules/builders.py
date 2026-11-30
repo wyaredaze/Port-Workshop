@@ -1,0 +1,482 @@
+"""Port-specific calls to upstream, unmodified tools. All processes run as the Deck user."""
+
+import configparser
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from pathlib import Path
+from urllib.request import Request
+from port_https import open_https
+from catalog import GAMES, HOME, ROOT, PORTS, FIELDS, url
+
+
+def atomic(path, text, mode=0o600):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as f:
+        f.write(text)
+    os.chmod(f.name, mode)
+    os.replace(f.name, path)
+
+
+def run(args, cwd=None, env=None):
+    subprocess.run(
+        [str(x) for x in args],
+        cwd=cwd,
+        check=True,
+        env=dict(os.environ, **(env or {})),
+        stdin=subprocess.DEVNULL,
+    )
+
+
+def checked_file(p):
+    p = Path(p)
+    if not p.is_file():
+        raise ValueError("Нет ожидаемого файла: " + str(p))
+    return p
+
+
+def inputs(k, raw, installed):
+    c = dict(installed.get("config", {}), **raw)
+    for spec in PORTS[k]["inputs"] + ["cover?"]:
+        key = spec.rstrip("?")
+        label, kind = FIELDS[key]
+        val = c.get(key, "")
+        if isinstance(kind, list):
+            if not val:
+                c[key] = kind[0]
+            elif val not in kind:
+                raise ValueError(label)
+        elif (
+            k == "botw"
+            and key == "dir"
+            and installed
+            and val == installed.get("config", {}).get("dir")
+            and (Path(installed["folder"]) / "extracted/exefs/main").is_file()
+            and not Path(val or "/nonexistent").is_dir()
+        ):
+            c[key] = ""
+        elif val:
+            path = Path(val).expanduser()
+            if not path.is_absolute() or not (
+                path.is_dir() if kind == "folder" else path.is_file()
+            ):
+                raise ValueError("Проверь путь: " + label)
+            c[key] = str(path.resolve())
+        elif not installed and not spec.endswith("?"):
+            raise ValueError("Требуется: " + label)
+    if k == "botw" and c.get("dir"):
+        source = Path(c["dir"])
+        if not (
+            (source / "exefs/main").is_file()
+            and (source / "romfs/System/Version.txt").is_file()
+        ):
+            raise ValueError(
+                "Нужна папка Switch-дампа 1.9.0 с exefs/main и romfs/System/Version.txt"
+            )
+    if k == "wind" and not installed:
+        if bool(c.get("dir")) == bool(c.get("archive")):
+            raise ValueError("Выбери папку игры или один WUA/WUX/WUD")
+        if c.get("archive", "").lower().endswith((".wux", ".wud")) and not (
+            c.get("disc_key") and c.get("common_key")
+        ):
+            raise ValueError("Для WUX/WUD нужны оба ключа")
+    return c
+
+
+def package(k, r, stage):
+    if not re.fullmatch(r"[\w.+-]+", r["file"]):
+        raise ValueError("Недопустимое имя пакета")
+    archive = stage / r["file"]
+    digest = r.get("digest") or ""
+    if not digest and r.get("sums"):
+        with open_https(r["sums"], timeout=30) as f:
+            lines = f.read(1024 * 1024).decode().splitlines()
+        digest = next(
+            (
+                s.split()[0]
+                for s in lines
+                if len(s.split()) == 2 and s.split()[1].lstrip("*") == archive.name
+            ),
+            "",
+        )
+    digest = digest.removeprefix("sha256:")
+    if not re.fullmatch("[0-9a-fA-F]{64}", digest):
+        raise ValueError("У релиза отсутствует SHA-256")
+    print("Загрузка " + archive.name, flush=True)
+    with (
+        open_https(
+            Request(r["asset"], headers={"User-Agent": "PortWorkshop"}), timeout=90
+        ) as response,
+        archive.open("wb") as f,
+    ):
+        shutil.copyfileobj(response, f)
+    with archive.open("rb") as f:
+        h = hashlib.sha256()
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    if h.hexdigest() != digest.lower():
+        raise ValueError("SHA-256 пакета не совпадает")
+    if archive.suffix == ".AppImage":
+        archive.chmod(0o755)
+        if k == "bb":
+            return archive
+        run([archive, "--appimage-extract"], stage)
+        return stage / "squashfs-root"
+    with tarfile.open(archive) as tar:
+        tar.extractall(stage, filter="data")
+    return next(
+        stage.rglob("install.sh" if k == "nebula" else "LuigisMansionRecompiled.sh")
+    ).parent
+
+
+def source_build(k, r, stage, c, old, folder):
+    src = stage / "src"
+    ref = r["version"]
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", ref) or ref.startswith("-"):
+        raise ValueError("Некорректная версия")
+    run(["git", "init", "-q", src])
+    run(["git", "remote", "add", "origin", url(k) + ".git"], src)
+    run(["git", "fetch", "--depth=1", "origin", ref], src)
+    run(["git", "checkout", "--detach", "FETCH_HEAD"], src)
+    if old and k == "sms":
+        legacy = GAMES / "sunshine-native/port"
+        if legacy.is_dir():
+            for patch in (legacy / "decomp-patches").glob("*.patch"):
+                if not (src / "decomp-patches" / patch.name).exists():
+                    shutil.copy2(patch, src / "decomp-patches")
+    disc = Path(c.get("disc") or (GAMES / "library" / k / "disc.iso"))
+    if k == "sms" and old and not c.get("disc"):
+        disc = GAMES / "sunshine-native/russian/files"
+    if k in ("olympus", "sparta") and old and not c.get("disc"):
+        disc = GAMES / "library" / k / "disc.iso"
+    if not disc.exists():
+        raise ValueError("Укажи исходный диск в настройках игры")
+    buildctx = Path(__file__).parent / "toolchain"
+    image = "localhost/port-workshop-build:1"
+    run(["podman", "build", "-q", "-t", image, buildctx])
+    container = [
+        "podman",
+        "run",
+        "--rm",
+        "--userns=keep-id",
+        "-v",
+        f"{src}:/src:rw",
+        "-v",
+        f"{disc}:/input/disc:ro",
+        "-w",
+        "/src",
+        image,
+    ]
+    if k == "sms":
+        arch = c.get("arch", "64")
+        run(
+            container
+            + ["env", "SMS_ARCH=" + arch, "SMS_STANDALONE=0", "JOBS=4", "./build.sh"]
+            + ([] if disc.is_dir() else ["/input/disc"])
+        )
+        exe = checked_file(src / f"build/linux-{arch}/sms")
+        env = {"SMS_SAVE_DIR": str(folder / "saves/card-a")}
+        if old and (folder / "native-settings.txt").is_file():
+            env.update(
+                SMS_SETTINGS=str(folder / "native-settings.txt"),
+                SMS_CLOSE_CAMERA_CSTICK="1",
+                SMS_TEXTURE_PACKS=str(folder / "henriko-4k"),
+                SMS_HD_CUTSCENES=str(folder / "port/mods/hd-cutscenes"),
+            )
+        return [exe, disc], env, src
+    run(
+        container
+        + [
+            "cmake",
+            "-G",
+            "Ninja",
+            "-B",
+            "build/tools",
+            "-DGOW_TOOLS_ONLY=ON",
+            "-DCMAKE_BUILD_TYPE=Release",
+        ]
+    )
+    run(container + ["cmake", "--build", "build/tools", "--target", "gow_disc", "-j4"])
+    out = subprocess.check_output(
+        container + ["build/tools/gow_disc", "--disc", "/input/disc", "--id"], text=True
+    )
+    ids = re.findall(r"U[A-Z]{3}\d{5}", out)
+    if not ids:
+        raise ValueError("Сборщик не определил ID диска PSP")
+    game = ids[-1] + "_full"
+    base = "UCUS98653" if k == "olympus" else "UCUS98737"
+    gen = "build/gen/" + game
+    (src / gen).mkdir(parents=True)
+    run(
+        container
+        + [
+            "build/tools/gow_disc",
+            "--disc",
+            "/input/disc",
+            "--decrypt-eboot",
+            gen + "/EBOOT.BIN",
+        ]
+    )
+    run(
+        container
+        + [
+            "python3",
+            "-I",
+            "recomp/recomp.py",
+            "--elf",
+            gen + "/EBOOT.BIN",
+            "--ghidra",
+            f"re/out/recomp/{base}_EBOOT.BIN.recomp.json",
+            "--nids",
+            "re/out/psp_nids_ppsspp.tsv",
+            "--out",
+            gen,
+            "--difftest",
+            "0",
+            "--boot",
+            "0",
+            "--all",
+        ]
+    )
+    run(
+        container
+        + [
+            "cmake",
+            "-G",
+            "Ninja",
+            "-B",
+            "build/game",
+            "-DCMAKE_BUILD_TYPE=Release",
+            "-DGAME=" + game,
+            "-DSDL_UNIX_CONSOLE_BUILD=ON",
+        ]
+    )
+    run(container + ["cmake", "--build", "build/game", "--target", "gow_rt", "-j4"])
+    (folder / "ms0").mkdir(exist_ok=True)
+    args = [
+        checked_file(src / "build/game" / ("gow_rt_" + game)),
+        "--image",
+        checked_file(src / gen / "image.bin"),
+        "--boot",
+        "--disc",
+        disc,
+        "--ms0",
+        folder / "ms0",
+        "--window",
+        "--fullscreen",
+        "--renderer",
+        "gpu",
+        "--gpu-driver",
+        "vulkan",
+        "--res-scale",
+        c["scale"],
+    ]
+    if (folder / "deck-prompts").is_dir():
+        args += ["--texture-pack", folder / "deck-prompts"]
+    return args + ["--language", "ru" if k == "sparta" else "en"], {}, src
+
+
+def install(k, r, c, old, stage, rebuild=False):
+    root = ROOT / k
+    folder = Path(old.get("folder", root / "game"))
+    folder.mkdir(parents=True, exist_ok=True)
+    flags = []
+    env = {}
+    cwd = folder
+    if PORTS[k]["asset"] in ("git", "tag"):
+        args, env, cwd = source_build(k, r, stage, c, old, folder)
+    else:
+        pkg = package(k, r, stage)
+        if k == "botw":
+            app = checked_file(pkg / "AppRun")
+            env = {"SAVAGEWIND_DATA_ROOT": str(folder)}
+            # The upstream setup accepts no source to rebuild the installed copy.
+            source = c.get("dir")
+            use_source = source and (
+                not old
+                or source != old.get("config", {}).get("dir")
+                or not (folder / "extracted/exefs/main").is_file()
+            )
+            run(
+                [app, "setup", *([source] if use_source else []), "--json"], folder, env
+            )
+            run([app, "status", "--json"], folder, env)
+            args = [app, "run"]
+        elif k in ("totk", "astral"):
+            for key in ("base", "update", "keys", "firmware", "lang"):
+                if c.get(key):
+                    flags += ["--" + key, c[key]]
+            command = (
+                [pkg / "AppRun"] if k == "astral" else [pkg / "python/bin/python3"]
+            )
+            if rebuild:
+                marker = folder / PORTS[k]["marker"]
+                state = json.loads(marker.read_text())
+                shutil.copy2(marker, stage / "previous-install.json")
+                for step in ("lift", "compile", "prepare"):
+                    state["steps"].pop(step, None)
+                atomic(marker, json.dumps(state))
+            run(command + ["-m", "installer", "--dest", folder, *flags], pkg)
+            args = [checked_file(folder / ("astralchain" if k == "astral" else "totk"))]
+        elif k == "wind":
+            if old:
+                flags = ["--repair"]
+            elif c.get("dir"):
+                flags = ["--game-dir", c["dir"]]
+            elif c["archive"].lower().endswith(".wua"):
+                flags = ["--archive", c["archive"]]
+            else:
+                flags = [
+                    "--image",
+                    c["archive"],
+                    "--disc-key",
+                    c["disc_key"],
+                    "--common-key",
+                    c["common_key"],
+                ]
+            if c["warm"] == "При игре":
+                flags += ["--skip-shader-prebuild"]
+            else:
+                cache = HOME / ".config/wwhd/shader-prebuild"
+                cache.mkdir(parents=True, exist_ok=True)
+                (cache / "rebuild.request").touch()
+            run(
+                [
+                    "python3",
+                    pkg / "tools/installer/setup.py",
+                    "--app-dir",
+                    pkg,
+                    "--data-dir",
+                    folder,
+                    "--yes",
+                    "--no-launch",
+                    "--no-shortcuts",
+                    *flags,
+                ],
+                pkg,
+            )
+            args = [
+                checked_file(folder / "bin/wwhd"),
+                "--game",
+                folder / "game",
+                "--save",
+                folder / "save",
+            ]
+        elif k == "sky":
+            target = folder / "extracted"
+            target.mkdir(exist_ok=True)
+            source = c.get("dir", "")
+            if source and Path(source).resolve() == target.resolve():
+                source = ""
+            env = {"LARECOMP_DATA_ROOT": str(folder)}
+            previous = target / "skygame.so.id"
+            if rebuild and previous.exists():
+                shutil.copy2(previous, stage / "previous-game-id")
+                previous.unlink()
+            subprocess.run(
+                [pkg / "AppRun", target],
+                cwd=folder,
+                env=dict(
+                    os.environ,
+                    **env,
+                    LARECOMP_LAUNCHER_EXTRACT=source,
+                    LARECOMP_NO_UPDATE_CHECK="1",
+                ),
+                check=True,
+            )
+            log = folder / "skyrecomp.log"
+            if not log.exists() or " -> READY" not in log.read_text(errors="replace"):
+                raise ValueError("SkyRecomp: проверь skyrecomp.log")
+            checked_file(target / "skygame.so")
+            args = [pkg / "AppRun", "--play", target]
+        elif k == "nebula":
+            if (
+                rebuild
+                and not c.get("disc")
+                and (GAMES / "library/galaxy/disc.wbfs").exists()
+            ):
+                c["disc"] = str(GAMES / "library/galaxy/disc.wbfs")
+            run(
+                ["sh", pkg / "install.sh", "--yes", "--portable", folder]
+                + (["--disc", c["disc"]] if c.get("disc") else []),
+                pkg,
+            )
+            args = [checked_file(folder / "nebula-launch")]
+        elif k == "dusk":
+            args = [pkg / "AppRun", "--backend", "vulkan"]
+            if c.get("disc"):
+                args.append(c["disc"])
+        elif k == "luigi":
+            shell = checked_file(pkg / "LuigisMansionRecompiled.sh")
+            if rebuild and not c.get("disc"):
+                ini = configparser.ConfigParser()
+                ini.read(HOME / ".config/Luigi's Mansion Recompiled/install.ini")
+                for region, field in (
+                    ("USA", "us_disc"),
+                    ("PAL", "pal_disc"),
+                    ("JPN", "jpn_disc"),
+                ):
+                    if ini.get("install", field, fallback=""):
+                        c["disc"] = ini["install"][field]
+                        c["region"] = region
+                        break
+            if c.get("disc"):
+                reg = {"USA": "--us-disc", "PAL": "--pal-disc", "JPN": "--jpn-disc"}[
+                    c["region"]
+                ]
+                run(
+                    [shell, "--setup", "--setup-auto", reg, c["disc"]],
+                    pkg,
+                    {"LM_QUIT_AFTER": "2"},
+                )
+                code = {"USA": "GLME01", "PAL": "GLMP01", "JPN": "GLMJ01"}[c["region"]]
+                checked_file(
+                    HOME
+                    / ".local/share/Luigi's Mansion Recompiled/game"
+                    / code
+                    / "module.so"
+                )
+            args = [shell, "--fullscreen"]
+            cwd = pkg
+        elif k == "bb":
+            if c.get("dir"):
+                checked_file(Path(c["dir"]) / "eboot.bin")
+                path = HOME / ".config/bbport-launcher/settings.json"
+                conf = json.loads(path.read_text()) if path.exists() else {}
+                conf["game_dir"] = c["dir"]
+                atomic(path, json.dumps(conf, ensure_ascii=False, indent=2))
+            env = {
+                "BB_DECK_DESKTOP_INPUT": "1",
+                "BB_POOL_WATCH": "1",
+                "BB_WRITE_LOG": "1",
+            }
+            args = [pkg, "--play"]
+    # Existing Deck wrappers may configure gyro, translation, and injected input fixes.
+    # In-place installers publish to precisely the target used by these wrappers.
+    unchanged = old and k in ("totk", "astral", "wind", "nebula")
+    launch = Path(old["launch"]) if unchanged else root / "launch.sh"
+    if not unchanged:
+        lines = [
+            "#!/bin/sh",
+            "set -eu",
+            "unset LD_LIBRARY_PATH LD_PRELOAD",
+            "cd " + shlex.quote(str(cwd)),
+        ]
+        if old and k == "sky":
+            lines += [
+                line
+                for line in Path(old["launch"]).read_text().splitlines()
+                if line.startswith("export SDL_")
+            ]
+        if k == "sms" and old and (folder / "lib").is_dir() and c.get("arch") == "32":
+            env["LD_LIBRARY_PATH"] = str(folder / "lib")
+        lines += ["export " + key + "=" + shlex.quote(val) for key, val in env.items()]
+        lines += ["exec " + shlex.join(list(map(str, args))) + ' "$@"']
+        atomic(launch, "\n".join(lines) + "\n", 0o755)
+    return dict(version=r["version"], launch=str(launch), folder=str(folder), config=c)

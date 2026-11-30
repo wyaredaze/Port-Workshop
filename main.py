@@ -1,0 +1,270 @@
+import asyncio
+import base64
+import json
+import os
+import sys
+import subprocess
+from functools import lru_cache
+from contextlib import closing
+from pathlib import Path
+
+MOD = Path(__file__).resolve().parent / "py_modules"
+sys.path.insert(0, str(MOD))
+from catalog import HOME, PORTS, FIELDS, url
+from storage import DATA, db, read, put, detect, records, release, existing_id
+from builders import inputs, atomic
+
+
+def user_session_env():
+    env = os.environ.copy()
+    runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    env["XDG_RUNTIME_DIR"] = runtime
+    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+    return env
+
+
+@lru_cache(maxsize=96)
+def cover_thumbnail(path, mtime):
+    try:
+        result = subprocess.run(
+            [
+                "/usr/bin/ffmpeg",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file,pipe",
+                "-i",
+                str(path),
+                "-vf",
+                "scale=80:112:force_original_aspect_ratio=increase,crop=80:112",
+                "-frames:v",
+                "1",
+                "-threads",
+                "1",
+                "-c:v",
+                "mjpeg",
+                "-f",
+                "image2pipe",
+                "pipe:1",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=True,
+        )
+        return "data:image/jpeg;base64," + base64.b64encode(result.stdout).decode()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def library_covers(ids):
+    pictures = {}
+    grids = list((HOME / ".local/share/Steam/userdata").glob("*/config/grid"))
+    for key in dict.fromkeys(ids):
+        if key not in PORTS:
+            continue
+        record = read("records", key)
+        steam_ids = record.get("ids") or existing_id(key)
+        for grid in grids:
+            for appid in steam_ids:
+                for ext in ("png", "jpg", "jpeg", "webp"):
+                    path = grid / f"{int(appid)}p.{ext}"
+                    if path.is_file():
+                        thumb = cover_thumbnail(path, path.stat().st_mtime_ns)
+                        if thumb:
+                            pictures[key] = thumb
+                            break
+                if key in pictures:
+                    break
+            if key in pictures:
+                break
+    return pictures
+
+
+class Plugin:
+    async def _main(self):
+        self.lock = asyncio.Lock()
+        retry = [
+            k
+            for k in PORTS
+            if "CERTIFICATE_VERIFY_FAILED" in read("checks", k).get("error", "")
+        ]
+        if retry:
+            await self.check(retry)
+
+    def state(self):
+        rows = []
+        for k, p in PORTS.items():
+            error = ""
+            try:
+                old = detect(k)
+            except Exception as e:
+                old = {}
+                error = str(e)
+            latest = read("checks", k)
+            fields = []
+            for spec in p["inputs"] + ["cover?"]:
+                key = spec.rstrip("?")
+                label, kind = FIELDS[key]
+                fields.append(
+                    dict(key=key, label=label, kind=kind, optional=spec.endswith("?"))
+                )
+            rows.append(
+                dict(
+                    id=k,
+                    title=p["name"],
+                    repo=url(k),
+                    installed=old.get("version", ""),
+                    latest=latest.get("version", ""),
+                    notes=latest.get("notes", ""),
+                    error=error or latest.get("error", ""),
+                    fields=fields,
+                    config=old.get("config", {}),
+                    pending=old.get("link_pending", False),
+                    supported=p["asset"] != "windows",
+                )
+            )
+        return dict(games=rows, history=records())
+
+    async def artwork(self, ids):
+        return await asyncio.to_thread(library_covers, ids)
+
+    async def snapshot(self):
+        return await asyncio.to_thread(self.state)
+
+    async def check(self, ids):
+        async def one(k):
+            try:
+                put("checks", k, await asyncio.to_thread(release, k))
+            except Exception as e:
+                put("checks", k, dict(error=str(e)))
+
+        await asyncio.gather(*(one(k) for k in dict.fromkeys(ids) if k in PORTS))
+        return True
+
+    async def save_config(self, k, values):
+        if k not in PORTS:
+            raise ValueError("Неизвестный порт")
+        old = detect(k)
+        if not old:
+            raise ValueError("Порт ещё не установлен")
+        old["config"] = inputs(k, values, old)
+        put("records", k, old)
+        return True
+
+    async def enqueue(self, ids, action, config):
+        if action not in ("install", "update", "rebuild") or not ids:
+            raise ValueError("Выбери игру")
+        if os.geteuid() == 0:
+            raise ValueError("Плагину нужен обычный пользователь Decky")
+        async with self.lock:
+            with closing(db()) as c, c:
+                c.execute("BEGIN IMMEDIATE")
+                if c.execute(
+                    "SELECT 1 FROM jobs WHERE status IN ('queued','running') LIMIT 1"
+                ).fetchone():
+                    raise ValueError("Дождись завершения текущей очереди")
+                items = []
+                for k in dict.fromkeys(ids):
+                    if k not in PORTS or PORTS[k]["asset"] == "windows":
+                        raise ValueError("Нет сборщика SteamOS")
+                    old = detect(k)
+                    if bool(old) == (action == "install"):
+                        raise ValueError(
+                            "Режим установки не подходит: " + PORTS[k]["name"]
+                        )
+                    values = inputs(k, config.get(k, {}), old)
+                    cur = c.execute(
+                        "INSERT INTO jobs(game,action,status,old,new,note) VALUES (?,?, 'queued',?,'','')",
+                        (k, action, old.get("version", "")),
+                    )
+                    items.append(
+                        dict(num=cur.lastrowid, game=k, action=action, config=values)
+                    )
+            path = DATA / f"queue-{items[0]['num']}.json"
+            atomic(path, json.dumps(items))
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    "systemd-run",
+                    "--user",
+                    "--collect",
+                    "--setenv=HOME=" + str(HOME),
+                    "--unit=port-workshop-build",
+                    "--setenv=DISPLAY=" + os.environ.get("DISPLAY", ":0"),
+                    "--setenv=XDG_RUNTIME_DIR=/run/user/" + str(os.getuid()),
+                    "/usr/bin/python3",
+                    "-u",
+                    str(MOD / "worker.py"),
+                    str(path),
+                    env=user_session_env(),
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+                msg, _ = await proc.communicate()
+                if proc.returncode:
+                    raise RuntimeError(msg.decode())
+            except Exception as e:
+                with closing(db()) as c, c:
+                    c.executemany(
+                        "UPDATE jobs SET status='error',note=? WHERE num=?",
+                        [(str(e), i["num"]) for i in items],
+                    )
+                raise
+            return True
+
+    async def log_tail(self, num):
+        p = DATA / f"{int(num)}.log"
+        if not p.exists():
+            return ""
+        with p.open("rb") as f:
+            f.seek(max(0, p.stat().st_size - 4000))
+            return f.read().decode(errors="replace")
+
+    async def shortcut(self, k):
+        r = read("records", k)
+        if not r.get("link_pending"):
+            return None
+        cover = r["config"].get("cover")
+        image = ""
+        if cover:
+            p = Path(cover)
+            if p.stat().st_size > 12 * 1024 * 1024:
+                raise ValueError("Обложка больше 12 МБ")
+            raw = p.read_bytes()
+            if not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+                raise ValueError("Нужна обложка PNG или JPEG")
+            image = base64.b64encode(raw).decode()
+        return dict(
+            title=PORTS[k]["name"],
+            exe=r["launch"],
+            ids=r.get("ids") or existing_id(k),
+            cover=image,
+            needs_cover=r.get("needs_cover", not bool(r.get("ids"))),
+        )
+
+    async def linked(self, k, appid, done):
+        r = read("records", k)
+        r.setdefault("needs_cover", not bool(r.get("ids")))
+        r.update(ids=[int(appid)], link_pending=not done)
+        put("records", k, r)
+        return True
+
+    async def recover(self):
+        # Only mark interrupted jobs after checking the transient unit.
+        p = await asyncio.create_subprocess_exec(
+            "systemctl",
+            "--user",
+            "is-active",
+            "port-workshop-build.service",
+            env=user_session_env(),
+            stderr=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+        )
+        out, _ = await p.communicate()
+        if out.strip() in (b"inactive", b"failed", b"unknown"):
+            with closing(db()) as c, c:
+                c.execute(
+                    "UPDATE jobs SET status='error',note='Сборка прервана. Доступен повтор.' WHERE status IN ('queued','running')"
+                )
+        return True
