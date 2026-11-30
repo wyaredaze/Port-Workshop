@@ -6,24 +6,7 @@ Build native game ports from your own files, add them to Steam and update severa
 
 **[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.8/PortWorkshop-0.2.8.zip)** · **[Install on Steam Deck](#install)** · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md)
 
-**Check your library for updates**
-
-![Home screen with available updates and library shortcuts](docs/screenshots/en-overview.png)
-
-**Choose which games to update**
-
-![Two games selected for an update or rebuild](docs/screenshots/en-selection.png)
-
-**Install a new port**
-
-![File selection step for a new port](docs/screenshots/en-install.png)
-
-**Follow the build**
-
-![Build details and shader compilation progress](docs/screenshots/en-build.png)
-
-Captured in a local demo with sample versions, build jobs and original cover art.
-
+[![Updates](docs/screenshots/preview/en-overview.png)](docs/screenshots/en-overview.png) [![Game files](docs/screenshots/preview/en-install.png)](docs/screenshots/en-install.png) [![Select games](docs/screenshots/preview/en-selection.png)](docs/screenshots/en-selection.png) [![Build progress](docs/screenshots/preview/en-build.png)](docs/screenshots/en-build.png)
 
 ## Install
 

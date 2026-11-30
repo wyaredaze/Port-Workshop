@@ -6,24 +6,7 @@
 
 **[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.8/PortWorkshop-0.2.8.zip)** · **[Установить на Steam Deck](#установка)** · [12 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md)
 
-**Проверяйте обновления**
-
-![Главный экран с обновлениями](docs/screenshots/overview.png)
-
-**Выбирайте игры для обновления**
-
-![Две игры отмечены для обновления или пересборки](docs/screenshots/selection.png)
-
-**Установка новой игры**
-
-![Выбор исходных файлов для сборки](docs/screenshots/install.png)
-
-**Прогресс сборки**
-
-![Прогресс компиляции шейдеров](docs/screenshots/build.png)
-
-Снимки сделаны на локальном стенде с демонстрационными версиями и заданиями. Обложки нарисованы для проекта.
-
+[![Обновления](docs/screenshots/preview/overview.png)](docs/screenshots/overview.png) [![Файлы игры](docs/screenshots/preview/install.png)](docs/screenshots/install.png) [![Выбор игр](docs/screenshots/preview/selection.png)](docs/screenshots/selection.png) [![Ход сборки](docs/screenshots/preview/build.png)](docs/screenshots/build.png)
 
 ## Установка
 
