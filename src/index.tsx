@@ -1920,25 +1920,11 @@ function WorkshopIcon() {
       viewBox="0 0 24 24"
       width="1em"
       height="1em"
-      fill="none"
+      fill="currentColor"
+      style={{ flexShrink: 0 }}
       aria-hidden="true"
     >
-      <path
-        d="M4 3h12l4 4v14H4z"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M8 3v4h6V3M8 17l4-4"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M15.6 9.5a3.4 3.4 0 1 0 1.8 2l-2.2 1-.9-1z"
-        fill="currentColor"
-      />
+      <path fillRule="evenodd" d="M5 2h13l3 3v15a2 2 0 0 1-2 2h-2v-3h-2v3h-2v-3h-2v3H9v-3H7v3H5a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z M16.4 5.3a4.2 4.2 0 0 0-5.7 5.1l-4.1 4.1a1.5 1.5 0 0 0 2.1 2.1l4.1-4.1a4.2 4.2 0 0 0 5.1-5.7l-2.7 2.7-1.6-.4-.4-1.6Z" />
     </svg>
   );
 }
