@@ -11,6 +11,7 @@ files = [
     "main.py",
     "README.md",
     "README.ru.md",
+    "docs/workshop-coop.webp",
     "docs/request-a-port.md",
     "docs/request-a-port.ru.md",
     "LICENSE",

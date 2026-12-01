@@ -1,8 +1,21 @@
-# <img src="docs/screenshots/port-workshop.svg" width="36" height="36" alt=""> Port Workshop
+<h1 align="center"><img src="docs/workshop-coop.webp" alt="Port Workshop" width="100%"></h1>
+
+<div align="center">
 
 Build native game ports from your own files, add them to your Steam library, and update them together in Steam Deck Gaming Mode.
 
-**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.25/PortWorkshop-0.2.25.zip)** · [Quick start](#quick-start) · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
+**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Quick start](#quick-start) · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
+
+</div>
+
+## Quick start
+
+1. **Install the plugin.** Open the [latest release](https://github.com/wyaredaze/Port-Workshop/releases/latest) and download the **PortWorkshop** ZIP under **Assets**. In Decky settings, choose **Developer → Install Plugin from ZIP** and select the archive. If Developer is hidden, enable Developer Mode.
+2. **Choose your game.** In Gaming Mode, press **…** and open **Decky → Port Workshop → Install a game**. Select a port. The wizard shows which files that game needs.
+3. **Build and play.** Review the settings and select **Build and add to Steam**. Follow progress in **Queue and history**. Once the build finishes, open Port Workshop to finish adding the shortcut, then launch the game from your Steam library.
+
+<details>
+<summary>Steam Deck screenshots</summary>
 
 <p>
 <a href="docs/screenshots/en-overview.png"><img src="docs/screenshots/preview/en-overview.png" alt="Port library and available updates" width="24%"></a>
@@ -13,11 +26,7 @@ Build native game ports from your own files, add them to your Steam library, and
 
 Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample library and original cover art. Select a screenshot to enlarge.
 
-## Quick start
-
-1. **Install the plugin.** [Download the Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/download/v0.2.25/PortWorkshop-0.2.25.zip). In Decky settings, choose **Developer → Install Plugin from ZIP** and select the archive. If Developer is hidden, enable Developer Mode.
-2. **Choose your game.** In Gaming Mode, press **…** and open **Decky → Port Workshop → Install a game**. Select a port. The wizard shows which files that game needs.
-3. **Build and play.** Review the settings and select **Build and add to Steam**. Follow progress in **Queue and history**. Once the build finishes, open Port Workshop to finish adding the shortcut, then launch the game from your Steam library.
+</details>
 
 ## Supported games
 
@@ -36,7 +45,7 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii Rev 0: North America RMGE01, Europe RMGP01 or Japan RMGJ01. Disc images: ISO, RVZ, WIA, WBFS, CISO or GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube USA, GMSE01 Rev 0. Select an ISO, GCM or Dolphin CISO image. |
 
-**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, use the port settings in the launcher before starting the game.
+**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, the Steam shortcut starts the game directly. Neither port has an in-game settings menu on L4.
 
 Missing a game? [Request a port](docs/request-a-port.md).
 
