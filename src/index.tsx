@@ -179,7 +179,7 @@ function Info({
     </div>
   );
 }
-function available(g: Game) {
+function hasNewVersion(g: Game) {
   if (!g.latest || !g.installed || g.error) return false;
   const a = norm(g.installed),
     b = norm(g.latest);
@@ -199,14 +199,14 @@ function available(g: Game) {
   }
   return true;
 }
-function description(g: Game) {
+function versionDescription(g: Game) {
   return g.error
     ? t("Ошибка проверки")
     : !g.supported
       ? t("Нет сборки для SteamOS")
       : !g.installed
         ? t("Можно установить")
-        : available(g)
+        : hasNewVersion(g)
           ? short(norm(g.installed)) + " → " + short(norm(g.latest))
           : short(norm(g.installed)) +
             (g.latest ? t(" · актуально") : t(" · ещё не проверено"));
@@ -676,9 +676,17 @@ function Panel() {
     if (consoleFor(f.key) && inherits(f.key)) cfg[f.key] = shared[f.key] || "";
   }
   const installed = s.games.filter((x) => x.installed);
-  const active = s.history.some((j) =>
-    ["queued", "running"].includes(j.status),
+  const jobs = s.history.filter(
+    (x) => x.status === "queued" || x.status === "running",
   );
+  const active = jobs.length > 0;
+  const activeByGame = new Map(jobs.map((job) => [job.game, job]));
+  const gameJob = activeByGame.get(id);
+  const available = (game: Game) => !activeByGame.has(game.id) && hasNewVersion(game);
+  const description = (game: Game) => {
+    const job = activeByGame.get(game.id);
+    return job ? t(actions[job.action]) + " · " + t(statuses[job.status]) : versionDescription(game);
+  };
 
   const [covers, setCovers] = useState<Record<string, string>>({});
   const installedKeys = installed.map((x) => x.id).join(",");
@@ -697,9 +705,6 @@ function Panel() {
   const updates = installed.filter(available),
     errors = installed.filter((x) => x.error);
   const unchecked = installed.filter((x) => !x.latest && !x.error);
-  const jobs = s.history.filter(
-    (x) => x.status === "queued" || x.status === "running",
-  );
   const job = s.history.find((x) => x.num === jobNum);
   const form = (x: Game) => {
     lastFocus[view] = x.title;
@@ -1188,12 +1193,12 @@ function Panel() {
                       label={
                         busy
                           ? t("Проверяю версии…")
-                          : unchecked.length
+                          : unchecked.length || active
                             ? t("Проверить обновления")
                             : t("Все игры актуальны")
                       }
                       detail={
-                        unchecked.length ? undefined : t("Проверить снова")
+                        unchecked.length || active ? undefined : t("Проверить снова")
                       }
                       disabled={busy}
                       onClick={() => doCheck(installed.map((x) => x.id))}
@@ -1369,7 +1374,9 @@ function Panel() {
               <>
                 <Info
                   title={
-                    g.error
+                    gameJob
+                      ? t(statuses[gameJob.status])
+                      : g.error
                       ? t("Не удалось проверить версию")
                       : available(g)
                         ? t("Доступно обновление")

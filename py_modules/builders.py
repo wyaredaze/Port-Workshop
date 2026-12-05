@@ -41,8 +41,26 @@ def checked_file(p):
     return p
 
 
-def inputs(k, raw, installed):
+def update_source_fields(k, installed):
+    """Inputs consumed only by setup when the installed game data is available."""
+    folder = Path(installed["folder"])
+    if k in ("astral", "totk") and (folder / "exefs/main").is_file() and (folder / "romfs").is_dir():
+        return ("base", "update", "keys")
+    if k == "botw" and (folder / "extracted/exefs/main").is_file():
+        return ("base", "patch", "keys", "title_keys", "dir")
+    if k == "sky" and (folder / "extracted/skygame.so").is_file():
+        return ("dir",)
+    if k == "wind":
+        return ("dir", "archive", "disc_key", "common_key")
+    if k == "luigi" or (k == "nebula" and (folder / "content/game.pak").is_file()):
+        return ("disc",)
+    return ()
+
+
+def inputs(k, raw, installed, updating=False):
     c = dict(installed.get("config", {}), **raw)
+    if updating:
+        c.update(dict.fromkeys(update_source_fields(k, installed), ""))
     for spec in PORTS[k]["inputs"] + ["cover?"]:
         key = spec.rstrip("?")
         label, kind = FIELDS[key]
@@ -178,13 +196,26 @@ def package(k, r, stage):
     ).parent
 
 
-def source_build(k, r, stage, c, old, folder):
+def source_build(k, r, stage, c, old, folder, updating):
     src = stage / "src"
     ref = r["version"]
     if not re.fullmatch(r"[A-Za-z0-9._-]+", ref) or ref.startswith("-"):
         raise ValueError("Некорректная версия")
-    run(["git", "init", "-q", src])
-    run(["git", "remote", "add", "origin", url(k) + ".git"], src)
+    previous = Path(old.get("source_tree", "/nonexistent"))
+    if updating and "source_tree" not in old:
+        # Managed launchers from earlier plugin versions record the checkout as their cwd.
+        for line in Path(old["launch"]).read_text().splitlines():
+            if line.startswith("cd "):
+                parts = shlex.split(line)
+                if len(parts) == 2:
+                    previous = Path(parts[1])
+                break
+    if updating and previous.name == "src" and previous.parent.parent == stage.parent and (previous / ".git").is_dir():
+        # Keep the playable build intact. All managed builds use /src inside Podman.
+        run(["cp", "-a", "--reflink=auto", previous, src])
+    else:
+        run(["git", "init", "-q", src])
+        run(["git", "remote", "add", "origin", url(k) + ".git"], src)
     run(["git", "fetch", "--depth=1", "origin", ref], src)
     run(["git", "checkout", "--detach", "FETCH_HEAD"], src)
     if old and k == "sms":
@@ -370,8 +401,9 @@ def install(k, r, c, old, stage, rebuild=False):
     flags = []
     env = {}
     cwd = folder
+    updating = bool(old) and not rebuild
     if PORTS[k]["asset"] in ("git", "tag"):
-        args, env, cwd = source_build(k, r, stage, c, old, folder)
+        args, env, cwd = source_build(k, r, stage, c, old, folder, updating)
     else:
         pkg = package(k, r, stage)
         if k == "botw":
@@ -385,7 +417,7 @@ def install(k, r, c, old, stage, rebuild=False):
                 or source != old.get("config", {}).get("dir")
                 or not (folder / "extracted/exefs/main").is_file()
             )
-            if c.get("base"):
+            if c.get("base") and not (updating and (folder / "extracted/exefs/main").is_file()):
                 with tempfile.TemporaryDirectory(dir=stage) as tmp:
                     dump = unpack_botw(c, Path(tmp))
                     run([app, "setup", dump, "--json"], folder, env)
@@ -419,7 +451,9 @@ def install(k, r, c, old, stage, rebuild=False):
             run(command + ["-m", "installer", "--dest", folder, *flags], pkg)
             args = [checked_file(folder / ("astralchain" if k == "astral" else "totk"))]
         elif k == "wind":
-            if old and (not rebuild or not (c.get("dir") or c.get("archive"))):
+            if updating:
+                flags = []
+            elif old and not (c.get("dir") or c.get("archive")):
                 flags = ["--repair"]
             elif c.get("dir"):
                 flags = ["--game-dir", c["dir"]]
@@ -436,7 +470,7 @@ def install(k, r, c, old, stage, rebuild=False):
                 ]
             if c["warm"] == "При игре":
                 flags += ["--skip-shader-prebuild"]
-            else:
+            elif not updating:
                 cache = HOME / ".config/wwhd/shader-prebuild"
                 cache.mkdir(parents=True, exist_ok=True)
                 (cache / "rebuild.request").touch()
@@ -466,7 +500,7 @@ def install(k, r, c, old, stage, rebuild=False):
             target = folder / "extracted"
             target.mkdir(exist_ok=True)
             source = c.get("dir", "")
-            if source and Path(source).resolve() == target.resolve():
+            if updating and (target / "skygame.so").is_file() or source and Path(source).resolve() == target.resolve():
                 source = ""
             env = {"LARECOMP_DATA_ROOT": str(folder)}
             previous = target / "skygame.so.id"
@@ -498,7 +532,7 @@ def install(k, r, c, old, stage, rebuild=False):
                 c["disc"] = str(GAMES / "library/galaxy/disc.wbfs")
             run(
                 ["sh", pkg / "install.sh", "--yes", "--portable", folder]
-                + (["--disc", c["disc"]] if c.get("disc") else []),
+                + (["--disc", c["disc"]] if c.get("disc") and not (updating and (folder / "content/game.pak").is_file()) else []),
                 pkg,
             )
             args = [checked_file(folder / "nebula-launch")]
@@ -520,7 +554,7 @@ def install(k, r, c, old, stage, rebuild=False):
                         c["disc"] = ini["install"][field]
                         c["region"] = region
                         break
-            if c.get("disc"):
+            if c.get("disc") and not updating:
                 reg = {"USA": "--us-disc", "PAL": "--pal-disc", "JPN": "--jpn-disc"}[
                     c["region"]
                 ]
@@ -573,4 +607,7 @@ def install(k, r, c, old, stage, rebuild=False):
         lines += ["export " + key + "=" + shlex.quote(val) for key, val in env.items()]
         lines += ["exec " + shlex.join(list(map(str, args))) + ' "$@"']
         atomic(launch, "\n".join(lines) + "\n", 0o755)
-    return dict(version=r["version"], launch=str(launch), folder=str(folder), config=c)
+    record = dict(version=r["version"], launch=str(launch), folder=str(folder), config=c)
+    if PORTS[k]["asset"] in ("git", "tag"):
+        record["source_tree"] = str(stage / "src")
+    return record

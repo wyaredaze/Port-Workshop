@@ -22,6 +22,25 @@ class RebuildSourceTest(unittest.TestCase):
         self.enterContext(patch.object(builders, "package", return_value=self.stage))
         self.run_cmd = self.enterContext(patch.object(builders, "run"))
 
+    def test_update_can_use_installed_data_after_source_is_removed(self):
+        for path in ("exefs/main", "extracted/exefs/main", "extracted/skygame.so", "content/game.pak"):
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
+        (self.root / "romfs").mkdir()
+        for game, key in (("totk", "base"), ("astral", "base"), ("botw", "dir"),
+                          ("wind", "archive"), ("luigi", "disc"), ("nebula", "disc"), ("sky", "dir")):
+            with self.subTest(game=game):
+                config = {key: str(self.root / "removed")}
+                old = dict(self.old, config=config)
+                self.assertFalse(builders.inputs(game, config, old, updating=True)[key])
+                for installed in ({}, old):
+                    # BOTW can also rebuild from its existing extracted copy.
+                    if game == "botw" and installed:
+                        continue
+                    with self.assertRaises(ValueError):
+                        builders.inputs(game, config, installed)
+
     def test_wind_source(self):
         (self.root / "bin").mkdir()
         (self.root / "bin/wwhd").touch()
@@ -32,7 +51,7 @@ class RebuildSourceTest(unittest.TestCase):
                True, ["--image", f"/my.{ext}", "--disc-key", "/disc", "--common-key", "/common"])
               for ext in ("wux", "wud")],
             ({}, True, ["--repair"]),
-            ({"dir": "/my dump"}, False, ["--repair"]),
+            ({"dir": "/my dump"}, False, []),
         ]:
             with self.subTest(config=config, rebuild=rebuild):
                 builders.install("wind", {"version": "test"}, dict(config, warm="При игре"), self.old, self.stage, rebuild)

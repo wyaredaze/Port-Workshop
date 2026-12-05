@@ -64,6 +64,14 @@ Select a key or firmware entry to open its own screen. The header names the file
 | Update or rebuild | Open **Updates**, select games, press **Next**, then confirm the update. To rebuild, open **My games → Actions… → Rebuild**, choose the games, press **Next**, review the list and start the rebuild. |
 | Follow a build | Open **Queue and history** to see the queue, versions and results. Open a job for progress, release notes and the build log. Jobs run sequentially and continue when the panel is closed. After an interruption you can retry the job. |
 
+### Updates and automatic sleep
+
+**Update** reuses installed game data when the port supports it. Tears of the Kingdom and Astral Chain keep their installer caches. Wind Waker HD updates the existing installation, and Super Mario Galaxy reuses its prepared game pack. **Rebuild** is the action to choose when you want to reprocess a dump. Source ports can reuse a compatible build directory. Switching Sunshine from 32 to 64 bits requires a fresh build.
+
+Games already queued or updating drop out of the available-update count. Follow them in **Queue and history**. If an update fails, the game becomes available to retry. Tears of the Kingdom supports both the standard and PGO Linux AppImages. Sunshine follows the game revision pinned by the stable SMS Launcher release.
+
+The Deck stays awake during installs, updates and rebuilds, including between jobs. Closing the panel lets the queue continue. Your usual automatic sleep timer applies again when the queue finishes or the worker exits, including after an error.
+
 Port Workshop is an independent community plugin for Decky Loader. The interface supports English and Russian. Switch languages using the settings gear in the home screen header. Set shared console files under Settings, or choose them during installation. Compatible ports reuse these paths. Select a configured file to change it for one game or for every game using the shared path.
 
 Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd session. Ports built from Git also need rootless Podman for the Debian build container.
@@ -76,7 +84,7 @@ For Wind Waker HD, selecting a folder, WUA, WUX or WUD and choosing **Rebuild** 
 
 Each adapter asks for its own inputs. Skyward Sword uses prepared ExeFS and RomFS. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.
 
-Release-based adapters obtain their Linux x86-64 packages from upstream and check SHA-256 before extraction. Sunshine tracks a Git commit and the two God of War ports use release tags. New installs and build workspaces live in `~/games/PortWorkshop`. The local database, job requests and logs live in `~/.local/share/port-workshop`. Some existing installations are detected from known directory layouts. Builds and save backups take disk space. Connect the Deck to power for long builds.
+Release-based adapters obtain their Linux x86-64 packages from upstream and check SHA-256 before extraction. Sunshine tracks the game commit pinned by the latest stable SMS Launcher release and the two God of War ports use release tags. New installs and build workspaces live in `~/games/PortWorkshop`. The local database, job requests and logs live in `~/.local/share/port-workshop`. Some existing installations are detected from known directory layouts. Builds and save backups take disk space. Connect the Deck to power for long builds.
 
 ## Build from source
 

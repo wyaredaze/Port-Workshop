@@ -92,7 +92,7 @@ def console_paths():
     return read("settings", "console_files")
 
 
-def build_config(k, raw, old, shared):
+def build_config(k, raw, old, shared, updating=False):
     requested = {**old.get("config", {}), **raw}
     inherited = []
     for spec in PORTS[k]["inputs"]:
@@ -104,7 +104,7 @@ def build_config(k, raw, old, shared):
         if k == "botw" and not requested.get("base"):
             applicable = False
         requested[key] = shared.get(key, "") if applicable else ""
-    return inputs(k, requested, old), inherited
+    return inputs(k, requested, old, updating), inherited
 
 
 class Plugin:
@@ -260,7 +260,7 @@ class Plugin:
                         raise ValueError(
                             "Режим установки не подходит: " + PORTS[k]["name"]
                         )
-                    values, inherited = build_config(k, config.get(k, {}), old, console_paths())
+                    values, inherited = build_config(k, config.get(k, {}), old, console_paths(), updating=action == "update")
                     cur = c.execute(
                         "INSERT INTO jobs(game,action,status,old,new,note) VALUES (?,?, 'queued',?,'','')",
                         (k, action, old.get("version", "")),

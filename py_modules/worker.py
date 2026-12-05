@@ -5,7 +5,7 @@ import re
 import shutil
 import sys
 import tempfile
-from contextlib import closing
+from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from builders import inputs, install
 from catalog import ROOT, PORTS
@@ -26,7 +26,7 @@ def build(item):
         raise ValueError("Игра уже установлена")
     if action != "install" and not old:
         raise ValueError("Установка больше не найдена")
-    config = inputs(k, item["config"], old)
+    config = inputs(k, item["config"], old, updating=action == "update")
     r = release(k)
     put("checks", k, r)
     with closing(db()) as c, c:
@@ -91,6 +91,9 @@ def build(item):
                     shutil.copy2(source, backup / name)
     record = install(k, r, config, old, stage, action == "rebuild")
     record["config"].update(dict.fromkeys(item.get("inherited", []), "@console"))
+    if action == "update":
+        # Update-time inputs can omit the dump. Keep the user's settings for an explicit rebuild.
+        record["config"] = {**record["config"], **old.get("config", {})}
     record.update(
         ids=ids,
         controls_pending=old.get("controls_pending", False),
@@ -106,23 +109,57 @@ def build(item):
         c.execute("UPDATE jobs SET status='done',note=? WHERE num=?", (r["notes"], num))
 
 
+@contextmanager
+def inhibit_idle():
+    # logind handles system idle. In Gaming Mode Steam also runs its own idle timer.
+    from gi.repository import Gio, GLib
+
+    app = "Port Workshop"
+    reason = "Processing the game build queue"
+    with ExitStack() as cleanup:
+        system = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        reply, descriptors = system.call_with_unix_fd_list_sync(
+            "org.freedesktop.login1", "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager", "Inhibit",
+            GLib.Variant("(ssss)", ("idle", app, reason, "block")),
+            GLib.VariantType.new("(h)"), Gio.DBusCallFlags.NONE, 5000, None, None,
+        )
+        cleanup.callback(os.close, descriptors.get(reply.unpack()[0]))
+        del descriptors
+        try:
+            session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            target = ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver",
+                      "org.freedesktop.ScreenSaver")
+            cookie = session.call_sync(
+                *target, "Inhibit", GLib.Variant("(ss)", (app, reason)),
+                GLib.VariantType.new("(u)"), Gio.DBusCallFlags.NONE, 5000, None,
+            )
+        except GLib.Error as exc:
+            print(f"Session idle inhibitor unavailable: {exc}", file=sys.stderr, flush=True)
+        else:
+            cleanup.callback(session.call_sync, *target, "UnInhibit", cookie,
+                             None, Gio.DBusCallFlags.NONE, 5000, None)
+        yield
+
+
 def main():
     if os.geteuid() == 0:
         raise SystemExit("Запускай сборщик от пользователя Deck")
     lock = (DATA / "worker.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX)
     items = json.loads(Path(sys.argv[1]).read_text())
-    for item in items:
-        n = item["num"]
-        try:
-            with (DATA / f"{n}.log").open("w", buffering=1) as log:
-                # Capture native installers as well as Python output.
-                os.dup2(log.fileno(), 1)
-                os.dup2(log.fileno(), 2)
-                build(item)
-        except Exception as e:
-            print(e, flush=True)
-            finish(n, "error", str(e))
+    with inhibit_idle():
+        for item in items:
+            n = item["num"]
+            try:
+                with (DATA / f"{n}.log").open("w", buffering=1) as log:
+                    # Capture native installers as well as Python output.
+                    os.dup2(log.fileno(), 1)
+                    os.dup2(log.fileno(), 2)
+                    build(item)
+            except Exception as e:
+                print(e, flush=True)
+                finish(n, "error", str(e))
 
 
 if __name__ == "__main__":

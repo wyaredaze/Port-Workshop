@@ -50,7 +50,7 @@ PORTS = {
     "totk": entry(
         "Zelda · Tears of the Kingdom",
         "valentderah/totk-pc-recomp",
-        "TotK-Setup-*-x86_64.AppImage",
+        ("TotK-Setup-*-x86_64.AppImage", "TotK-Setup-*-x86_64-pgo.AppImage"),
         "base update keys firmware? lang",
         "totk",
         "totk/totk",

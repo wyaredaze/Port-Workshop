@@ -56,9 +56,23 @@ def release(k):
         if k == "sky"
         else "https://api.github.com/repos/"
     ) + p["repo"]
-    if p["asset"] == "git":
-        c = jsonget(api + "/commits?per_page=1")[0]
-        return dict(version=c["sha"], notes=c["commit"]["message"], url=c["html_url"])
+    if k == "sms":
+        launcher = jsonget("https://api.github.com/repos/chasem-dev/sms-launcher/releases/latest")
+        tag = launcher["tag_name"]
+        if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+", tag):
+            raise ValueError("Invalid SMS Launcher release tag")
+        manifest = jsonget(f"https://raw.githubusercontent.com/chasem-dev/sms-launcher/{tag}/src/game-release.json")
+        commit = manifest["commit"]
+        if manifest["repository"] != url(k) + ".git" or not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ValueError("Invalid SMS Launcher game release")
+        installed = detect(k).get("version", "")
+        if re.fullmatch("[0-9a-f]{40}", installed) and installed != commit:
+            comparison = jsonget(f"{api}/compare/{installed}...{commit}?per_page=1")
+            if comparison["status"] in ("behind", "diverged"):
+                return dict(version=installed, notes="Installed revision is outside the stable update path.",
+                            url=url(k) + "/commit/" + installed)
+        return dict(version=commit, notes=f"SMS Launcher {tag} · {manifest['version']}",
+                    url=url(k) + "/commit/" + commit)
     if k == "botw":
         from urllib.error import HTTPError
 
@@ -100,8 +114,10 @@ def release(k):
         url=r.get("html_url") or url(k) + "/releases/tag/" + r["tag_name"],
     )
     if p["asset"] not in ("windows", "tag"):
+        patterns = p["asset"] if isinstance(p["asset"], tuple) else (p["asset"],)
         a = next(
-            (a for a in assets if fnmatch.fnmatchcase(a["name"], p["asset"])), None
+            (a for pattern in patterns for a in assets if fnmatch.fnmatchcase(a["name"], pattern)),
+            None,
         )
         if not a:
             raise ValueError("В этом релизе отсутствует пакет Linux x86-64")
