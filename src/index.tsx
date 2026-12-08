@@ -856,7 +856,7 @@ function Panel() {
   const doCheck = (ids: string[]) => run(() => check(ids));
   const progress = logJob?.status === "running" ? logProgress(details) : null;
   const title = (key: string) =>
-    s.games.find((x) => x.id === key)?.title || key;
+    s.games.find((x) => x.id === key)?.title || (key === "sky" ? "Zelda · Skyward Sword HD" : key);
   const selectedFile = g?.fields.find((f) => f.key === editFile);
   const titleMap: Record<Screen, string> = {
     home: "Port Workshop",
@@ -1872,7 +1872,7 @@ function Panel() {
                   detail={t(actions[job.action]) + " · " + summary(job)}
                   tone={job.status === "error" ? "warn" : "good"}
                 />
-                {job.status === "error" && (
+                {job.status === "error" && s.games.some((game) => game.id === job.game) && (
                   <Row
                     label={t("Проверить параметры игры")}
                     onClick={() => {

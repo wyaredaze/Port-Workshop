@@ -4,7 +4,7 @@
 
 Собирайте нативные порты из своих игровых файлов, добавляйте их в библиотеку Steam и обновляйте сразу несколько игр в игровом режиме Steam Deck.
 
-**[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Быстрый старт](#быстрый-старт) · [12 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md) · [English](README.md)
+**[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Быстрый старт](#быстрый-старт) · [11 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md) · [English](README.md)
 
 </div>
 
@@ -35,7 +35,6 @@
 | The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch 1.9.0. Выберите NSP/XCI и prod.keys. Если обновление 1.9.0 лежит отдельно, добавьте его NSP. Для распакованного дампа выберите папку с exefs/ и romfs/. |
 | The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | Базовая игра Switch (NSP/XCI/NSZ/XCZ), prod.keys и обновление NSP/NSZ одной из версий: 1.1.0, 1.2.1 или 1.4.3. |
 | The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Wii U, США/Европа/Япония, базовая версия 0. Выберите папку с code/, content/ и meta/ либо WUA. Для WUX/WUD нужны ключ диска и общий ключ Wii U. |
-| The Legend of Zelda: Skyward Sword HD | [SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp) | Switch 1.0.0 или 1.0.1. В папке нужны exefs/ (main, sdk, subsdk0, subsdk1) и файл romfs.bin либо папка romfs/. Обновление должно быть применено до импорта. |
 | The Legend of Zelda: Twilight Princess | [dusklight](https://github.com/TwilitRealm/dusklight) | Розничный диск GameCube или Wii, ISO или RVZ. Поддерживаются все розничные выпуски, кроме корейского диска Wii. |
 | Astral Chain | [astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) | Базовая игра Switch 1.0.0 (XCI/NSP), обновление 1.0.1 (NSP) и prod.keys. При первой установке обновление обязательно. |
 | Bloodborne | [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) | PS4 с обновлением 1.09. Выберите папку с оригинальным eboot.bin. Разработчики проверили США CUSA00900 и европейскую GOTY CUSA03173. Для других изданий проверяется исполняемый файл. [Совместимость](https://github.com/ayozetr/bloodborne_linux/blob/0.70-linux.9/docs/COMPATIBILITY.md) |
@@ -45,7 +44,9 @@
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii, ревизия 0: Северная Америка RMGE01, Европа RMGP01 или Япония RMGJ01. Образы: ISO, RVZ, WIA, WBFS, CISO или GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube, США, GMSE01 ревизии 0. Выберите образ ISO, GCM или Dolphin CISO. |
 
-**L4 открывает меню порта** в Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion и Super Mario Galaxy (Nebula). В **Super Mario Sunshine** сначала поставьте игру на паузу, затем нажмите **L4**. В **God of War: Chains of Olympus** и **Ghost of Sparta** ярлык Steam сразу запускает игру. Меню настроек порта на L4 у этих игр нет.
+Поддержка Skyward Sword HD временно отключена. Ранее установленные копии и ярлыки Steam сохраняются.
+
+**L4 открывает меню порта** в Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion и Super Mario Galaxy (Nebula). В **Super Mario Sunshine** сначала поставьте игру на паузу, затем нажмите **L4**. В **God of War: Chains of Olympus** и **Ghost of Sparta** ярлык Steam сразу запускает игру. Меню настроек порта на L4 у этих игр нет.
 
 Хотите добавить игру? [Как предложить порт](docs/request-a-port.ru.md).
 

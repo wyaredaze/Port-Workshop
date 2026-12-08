@@ -51,11 +51,7 @@ def release(k):
     import fnmatch
 
     p = PORTS[k]
-    api = (
-        "https://codefloe.com/api/v1/repos/"
-        if k == "sky"
-        else "https://api.github.com/repos/"
-    ) + p["repo"]
+    api = "https://api.github.com/repos/" + p["repo"]
     if k == "sms":
         launcher = jsonget("https://api.github.com/repos/chasem-dev/sms-launcher/releases/latest")
         tag = launcher["tag_name"]
@@ -99,12 +95,6 @@ def release(k):
                 raise ValueError(
                     "Нет номерной бета-версии Savage Wind для Linux x86-64"
                 )
-    elif k == "sky":
-        r = next(
-            x
-            for x in jsonget(api + "/releases")
-            if not x.get("draft") and not x.get("prerelease")
-        )
     else:
         r = jsonget(api + "/releases/latest")
     assets = r.get("assets", [])
@@ -127,12 +117,6 @@ def release(k):
             digest=a.get("digest"),
             size=a["size"],
         )
-        if k == "sky":
-            result["sums"] = next(
-                a["browser_download_url"]
-                for a in assets
-                if a["name"] == "SHA256SUMS.txt"
-            )
     return result
 
 

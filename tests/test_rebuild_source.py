@@ -29,7 +29,7 @@ class RebuildSourceTest(unittest.TestCase):
             target.touch()
         (self.root / "romfs").mkdir()
         for game, key in (("totk", "base"), ("astral", "base"), ("botw", "dir"),
-                          ("wind", "archive"), ("luigi", "disc"), ("nebula", "disc"), ("sky", "dir")):
+                          ("wind", "archive"), ("luigi", "disc"), ("nebula", "disc")):
             with self.subTest(game=game):
                 config = {key: str(self.root / "removed")}
                 old = dict(self.old, config=config)

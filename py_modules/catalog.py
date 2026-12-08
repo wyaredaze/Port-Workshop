@@ -74,14 +74,6 @@ PORTS = {
         "library/wind/native.sh",
         "install.json",
     ),
-    "sky": entry(
-        "Zelda · Skyward Sword HD",
-        "Apolinario/SkyRecomp",
-        "*linux-x86_64.AppImage",
-        "dir",
-        "skyward-sword-hd",
-        "library/sky/launch.sh",
-    ),
     "dusk": entry(
         "Zelda · Twilight Princess",
         "TwilitRealm/dusklight",
@@ -143,6 +135,4 @@ PORTS = {
 
 
 def url(k):
-    return ("https://codefloe.com/" if k == "sky" else "https://github.com/") + PORTS[
-        k
-    ]["repo"]
+    return "https://github.com/" + PORTS[k]["repo"]

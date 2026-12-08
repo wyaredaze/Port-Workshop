@@ -4,7 +4,7 @@
 
 Build native game ports from your own files, add them to your Steam library, and update them together in Steam Deck Gaming Mode.
 
-**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Quick start](#quick-start) · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
+**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Quick start](#quick-start) · [11 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
 
 </div>
 
@@ -35,7 +35,6 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 | The Legend of Zelda: Breath of the Wild | [SavageWindRecomp](https://github.com/Revivedx/SavageWindRecomp) | Switch 1.9.0. Select NSP/XCI and prod.keys; add the 1.9.0 NSP if separate. For an extracted dump, choose the folder containing exefs/ and romfs/. |
 | The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | Switch base game (NSP/XCI/NSZ/XCZ), prod.keys and an NSP/NSZ update: 1.1.0, 1.2.1 or 1.4.3. |
 | The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Wii U, USA/EUR/JPN, base version 0. Choose a folder with code/, content/ and meta/, or a WUA. WUX/WUD images also need the disc key and Wii U common key. |
-| The Legend of Zelda: Skyward Sword HD | [SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp) | Switch 1.0.0 or 1.0.1. Choose a folder with exefs/ (main, sdk, subsdk0, subsdk1) and either romfs.bin or romfs/. Apply the desired update before import. |
 | The Legend of Zelda: Twilight Princess | [dusklight](https://github.com/TwilitRealm/dusklight) | GameCube or Wii retail disc, ISO or RVZ. All commercial releases except the Korean Wii disc are supported. |
 | Astral Chain | [astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) | Switch base game 1.0.0 (XCI/NSP), update 1.0.1 (NSP) and prod.keys. The update is required for a first install. |
 | Bloodborne | [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) | PS4 with update 1.09. Select the folder containing the original eboot.bin. Verified by bbport: US CUSA00900 and EU GOTY CUSA03173. Other editions must pass its executable check. [Compatibility](https://github.com/ayozetr/bloodborne_linux/blob/0.70-linux.9/docs/COMPATIBILITY.md) |
@@ -45,7 +44,9 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 | Super Mario Galaxy | [nebula](https://github.com/keepvaibin/nebula) | Wii Rev 0: North America RMGE01, Europe RMGP01 or Japan RMGJ01. Disc images: ISO, RVZ, WIA, WBFS, CISO or GCZ. |
 | Super Mario Sunshine | [sms-pc-port](https://github.com/chasem-dev/sms-pc-port) | GameCube USA, GMSE01 Rev 0. Select an ISO, GCM or Dolphin CISO image. |
 
-**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Skyward Sword HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, the Steam shortcut starts the game directly. Neither port has an in-game settings menu on L4.
+Support for Skyward Sword HD is paused. Existing installations and Steam shortcuts are preserved.
+
+**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, the Steam shortcut starts the game directly. Neither port has an in-game settings menu on L4.
 
 Missing a game? [Request a port](docs/request-a-port.md).
 
@@ -82,7 +83,7 @@ For Wind Waker HD, selecting a folder, WUA, WUX or WUD and choosing **Rebuild** 
 
 ## Game files and storage
 
-Each adapter asks for its own inputs. Skyward Sword uses prepared ExeFS and RomFS. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.
+Each adapter asks for its own inputs. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.
 
 Release-based adapters obtain their Linux x86-64 packages from upstream and check SHA-256 before extraction. Sunshine tracks the game commit pinned by the latest stable SMS Launcher release and the two God of War ports use release tags. New installs and build workspaces live in `~/games/PortWorkshop`. The local database, job requests and logs live in `~/.local/share/port-workshop`. Some existing installations are detected from known directory layouts. Builds and save backups take disk space. Connect the Deck to power for long builds.
 

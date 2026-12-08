@@ -11,7 +11,6 @@ MENU_BINDINGS = {
     "dusk": "key_press F1",
     "luigi": "key_press F1",
     "nebula": "key_press F1",
-    "sky": "key_press ESCAPE",
     "sms": "xinput_button Y",  # GameCube Y opens Settings from the pause screen.
     "totk": "key_press F1",
     "wind": "key_press F1",
