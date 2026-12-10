@@ -252,6 +252,10 @@ const inputHints: Record<string, Record<string, string>> = {
     archive:
       "Wii U, базовая версия 0, США/Европа/Япония. Для WUA ключи не нужны. Для WUX/WUD выберите ключ диска и общий ключ Wii U.",
   },
+  triforce: {
+    nup: "Switch 2, версия 1.1.1. Выберите дамп игры в формате NUP.",
+    dir: "Switch 2, версия 1.1.1. Выберите папку с подпапками exefs/ и romfs/.",
+  },
 };
 function requiredField(g: Game, f: Field, c: Config, source: string) {
   if (g.id === "botw" && source === "base")
@@ -265,6 +269,9 @@ function requiredField(g: Game, f: Field, c: Config, source: string) {
     return f.key === source || (source === "base" && f.key === "keys");
   if (g.id === "wind") {
     if (f.key === "dir" || f.key === "archive") return f.key === source;
+  }
+  if (g.id === "triforce") {
+    if (f.key === "nup" || f.key === "dir") return f.key === source;
   }
   return !f.optional && !Array.isArray(f.kind);
 }
@@ -718,9 +725,13 @@ function Panel() {
         ? x.config.base || !x.installed
           ? "base"
           : "dir"
-        : x.config.archive
-          ? "archive"
-          : "dir",
+        : x.id === "triforce"
+          ? x.config.dir && !x.config.nup
+            ? "dir"
+            : "nup"
+          : x.config.archive
+            ? "archive"
+            : "dir",
     );
     go(x.installed || !x.supported ? "game" : "files");
   };
@@ -897,7 +908,9 @@ function Panel() {
           !(["dir", "archive"].includes(f.key) && f.key !== source)) &&
         (g.id !== "wind" ||
           !["disc_key", "common_key"].includes(f.key) ||
-          (source === "archive" && /\.(wud|wux)$/i.test(cfg.archive || ""))),
+          (source === "archive" && /\.(wud|wux)$/i.test(cfg.archive || ""))) &&
+        (g.id !== "triforce" ||
+          !(["nup", "dir"].includes(f.key) && f.key !== source)),
     ) || [];
   const hasOptions = !!g?.fields.some((f) => Array.isArray(f.kind));
   const shortWizard = !g?.installed && !hasOptions;
@@ -917,6 +930,9 @@ function Panel() {
       config.common_key = "";
       config.disc_key = "";
     }
+  }
+  if (g?.id === "triforce") {
+    config[source === "dir" ? "nup" : "dir"] = "";
   }
   const submitted = { ...config };
   for (const f of g?.fields || []) {
@@ -939,7 +955,7 @@ function Panel() {
   const isAdditional = (f: Field) =>
     !!g &&
     f.optional &&
-    !["dir", "archive", "base", "keys"].includes(f.key) &&
+    !["dir", "archive", "base", "keys", "nup"].includes(f.key) &&
     !requiredField(g, f, cfg, source) &&
     !(g.id === "botw" && f.key === "patch" && cfg.base) &&
     !(g.id === "wind" && ["common_key", "disc_key"].includes(f.key));
@@ -1042,7 +1058,9 @@ function Panel() {
           ? description(x)
           : x.id === "botw"
             ? t("Switch 1.9.0 · NSP/XCI или папка")
-            : x.fields
+            : x.id === "triforce"
+              ? t("Switch 2 1.1.1 · NUP или папка")
+              : x.fields
                 .filter(
                   (f) =>
                     f.key !== "cover" &&
@@ -1607,6 +1625,21 @@ function Panel() {
                         onChange={(v) => {
                           if (v.data === source) return;
                           setSource(v.data);
+                        }}
+                      />
+                    )}
+                    {g.id === "triforce" && (
+                      <DropdownItem
+                        label={t("Источник")}
+                        selectedOption={source}
+                        rgOptions={[
+                          { data: "nup", label: t("Файл игры NUP") },
+                          { data: "dir", label: t("Папка с дампом игры") },
+                        ]}
+                        onChange={(v) => {
+                          if (v.data === source) return;
+                          setSource(v.data);
+                          setEditFile("");
                         }}
                       />
                     )}

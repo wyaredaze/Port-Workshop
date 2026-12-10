@@ -13,6 +13,7 @@ MENU_BINDINGS = {
     "nebula": "key_press F1",
     "sms": "xinput_button Y",  # GameCube Y opens Settings from the pause screen.
     "totk": "key_press F1",
+    "triforce": "key_press F1",
     "wind": "key_press F1",
 }
 TEMPLATES = HOME / ".local/share/Steam/controller_base/templates"

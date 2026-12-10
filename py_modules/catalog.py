@@ -13,6 +13,7 @@ FIELDS = {
     "keys": ("Файл prod.keys", "file"),
     "firmware": ("Каталог прошивки для шрифтов", "folder"),
     "dir": ("Подготовленная папка игры", "folder"),
+    "nup": ("Файл игры NUP", "file"),
     "archive": ("Архив WUA или образ WUX/WUD", "file"),
     "disc_key": ("Ключ диска WUX/WUD", "file"),
     "common_key": ("Общий ключ Wii U для WUX/WUD", "file"),
@@ -81,6 +82,14 @@ PORTS = {
         "disc",
         "library/twilight",
         "library/twilight/native.sh",
+    ),
+    "triforce": entry(
+        "Zelda · Ocarina of Time",
+        "loteran/Triforce",
+        "Triforce-*-x86_64.AppImage",
+        "nup? dir?",
+        "PortWorkshop/triforce/game",
+        "",
     ),
     "luigi": entry(
         "Luigi’s Mansion",

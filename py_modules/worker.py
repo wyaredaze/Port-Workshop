@@ -78,6 +78,8 @@ def build(item):
             "totk.ini",
             "astralchain.ini",
             "skyrecomp.ini",
+            "triforce_options.ini",
+            "language.txt",
             "install.json",
             "totk-install.json",
             "astralchain-install.json",

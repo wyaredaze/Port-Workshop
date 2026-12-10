@@ -150,6 +150,16 @@ const english: Record<string, string> = {
     "Wii U, USA/EUR/JPN, base version 0. Select the folder containing code/, content/ and meta/.",
   "Wii U, базовая версия 0, США/Европа/Япония. Для WUA ключи не нужны. Для WUX/WUD выберите ключ диска и общий ключ Wii U.":
     "Wii U base version 0, USA/EUR/JPN. WUA needs no keys. For WUX/WUD, select both the disc and Wii U common keys.",
+  "Файл игры NUP": "NUP game file",
+  "Switch 2 1.1.1 · NUP или папка": "Switch 2 1.1.1 · NUP or folder",
+  "Switch 2, версия 1.1.1. Выберите дамп игры в формате NUP.":
+    "Switch 2 version 1.1.1. Select the game dump in NUP format.",
+  "Switch 2, версия 1.1.1. Выберите папку с подпапками exefs/ и romfs/.":
+    "Switch 2 version 1.1.1. Select the folder containing exefs/ and romfs/.",
+  "Выбери файл NUP или папку с дампом игры":
+    "Select an NUP file or an extracted game folder",
+  "Требуется файл в формате NUP": "Select a file in NUP format",
+  "Нужна папка с exefs и romfs": "Select a folder containing exefs and romfs",
   Настройки: "Settings",
   Обновления: "Updates",
   "Выбор для пересборки": "Select games to rebuild",

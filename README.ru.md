@@ -4,7 +4,7 @@
 
 Собирайте нативные порты из своих игровых файлов, добавляйте их в библиотеку Steam и обновляйте сразу несколько игр в игровом режиме Steam Deck.
 
-**[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Быстрый старт](#быстрый-старт) · [11 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md) · [English](README.md)
+**[Скачать ZIP для Decky](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Быстрый старт](#быстрый-старт) · [12 поддерживаемых игр](#поддерживаемые-игры) · [Предложить порт](docs/request-a-port.ru.md) · [English](README.md)
 
 </div>
 
@@ -36,6 +36,7 @@
 | The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | Базовая игра Switch (NSP/XCI/NSZ/XCZ), prod.keys и обновление NSP/NSZ одной из версий: 1.1.0, 1.2.1 или 1.4.3. |
 | The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Wii U, США/Европа/Япония, базовая версия 0. Выберите папку с code/, content/ и meta/ либо WUA. Для WUX/WUD нужны ключ диска и общий ключ Wii U. |
 | The Legend of Zelda: Twilight Princess | [dusklight](https://github.com/TwilitRealm/dusklight) | Розничный диск GameCube или Wii, ISO или RVZ. Поддерживаются все розничные выпуски, кроме корейского диска Wii. |
+| The Legend of Zelda: Ocarina of Time | [Triforce](https://github.com/loteran/Triforce) | Switch 2, версия 1.1.1. Выберите файл `.nup` либо распакованную папку с `exefs/` и `romfs/`. |
 | Astral Chain | [astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) | Базовая игра Switch 1.0.0 (XCI/NSP), обновление 1.0.1 (NSP) и prod.keys. При первой установке обновление обязательно. |
 | Bloodborne | [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) | PS4 с обновлением 1.09. Выберите папку с оригинальным eboot.bin. Разработчики проверили США CUSA00900 и европейскую GOTY CUSA03173. Для других изданий проверяется исполняемый файл. [Совместимость](https://github.com/ayozetr/bloodborne_linux/blob/0.70-linux.9/docs/COMPATIBILITY.md) |
 | God of War: Chains of Olympus | [gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) | PSP, ISO/CHD. США — UCUS98653. Европа — UCES00842, экспериментальная поддержка в релизе порта 1.6.0. |
@@ -46,7 +47,7 @@
 
 Поддержка Skyward Sword HD временно отключена. Ранее установленные копии и ярлыки Steam сохраняются.
 
-**L4 открывает меню порта** в Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion и Super Mario Galaxy (Nebula). В **Super Mario Sunshine** сначала поставьте игру на паузу, затем нажмите **L4**. В **God of War: Chains of Olympus** и **Ghost of Sparta** ярлык Steam сразу запускает игру. Меню настроек порта на L4 у этих игр нет.
+**L4 открывает меню порта** в Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Twilight Princess, Ocarina of Time (Triforce), Astral Chain, Bloodborne, Luigi’s Mansion и Super Mario Galaxy (Nebula). В **Super Mario Sunshine** сначала поставьте игру на паузу, затем нажмите **L4**. В **God of War: Chains of Olympus** и **Ghost of Sparta** ярлык Steam сразу запускает игру. Меню настроек порта на L4 у этих игр нет.
 
 Хотите добавить игру? [Как предложить порт](docs/request-a-port.ru.md).
 
