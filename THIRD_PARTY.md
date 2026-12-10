@@ -18,7 +18,6 @@
 - [chasem-dev/sms-pc-port](https://github.com/chasem-dev/sms-pc-port) — MIT.
 - [chasem-dev/sms-launcher](https://github.com/chasem-dev/sms-launcher) — MIT (используется для получения манифеста стабильного коммита Super Mario Sunshine).
 - [DrummingBird1/gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) — GPL-3.0.
-- [loteran/Triforce](https://github.com/loteran/Triforce) — см. репозиторий upstream и лицензии его компонентов.
 - [Apolinario/SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp/src/tag/v2.2.0/LICENSE) — MIT (поддержка Skyward Sword HD в каталоге временно приостановлена; для компонентов действуют отдельные уведомления).
 - [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp/blob/main/LICENSE) — собственный код проекта распространяется по MIT. Для сторонних компонентов действуют их лицензии. Плагин получает официальный AppImage с GitHub Releases.
 - [nsromexefs v0.1.1](https://github.com/SirEdmundiumRockwell/nsromexefs/releases/tag/v0.1.1) — MIT (используется на этапе сборки для NSP/XCI Breath of the Wild; контрольная сумма SHA-256 проверяется перед запуском).

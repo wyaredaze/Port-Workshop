@@ -25,8 +25,6 @@ def save_roots(k, record):
         base = share / "bbport/user/savedata/1"
         return sorted(set(base.glob("CUSA[0-9][0-9][0-9][0-9][0-9]")) |
                       {base / title for title in ("CUSA00207", "CUSA00900", "CUSA03173")})
-    if k == "triforce":
-        return [share / "hookshot/save/5a3c9e1f0b7d24680000000000000001"]
     rel = {"botw": "save", "wind": "save", "sms": "saves/card-a",
            "astral": "profile/save", "totk": "profile/save", "nebula": "data/saves",
            "olympus": "ms0/PSP/SAVEDATA", "sparta": "ms0/PSP/SAVEDATA"}

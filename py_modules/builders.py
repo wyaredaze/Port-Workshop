@@ -64,11 +64,6 @@ def update_source_fields(k, installed):
         return ("base", "patch", "keys", "title_keys", "dir")
     if k == "sky" and (folder / "extracted/skygame.so").is_file():
         return ("dir",)
-    if k == "triforce" and (
-        ((folder / ".triforce_exefs").is_dir() or (folder / ".hookshot_exefs").is_dir())
-        and (folder / "romfs").is_dir()
-    ):
-        return ("nup", "dir")
     if k == "wind":
         return ("dir", "archive", "disc_key", "common_key")
     if k == "luigi" or (k == "nebula" and (folder / "content/game.pak").is_file()):
@@ -96,23 +91,6 @@ def inputs(k, raw, installed, updating=False):
             and val == installed.get("config", {}).get("dir")
             and (Path(installed["folder"]) / "extracted/exefs/main").is_file()
             and not Path(val or "/nonexistent").is_dir()
-        ):
-            c[key] = ""
-        elif (
-            k == "triforce"
-            and key in ("nup", "dir")
-            and installed
-            and val == installed.get("config", {}).get(key)
-            and (
-                (Path(installed["folder"]) / ".triforce_exefs").is_dir()
-                or (Path(installed["folder"]) / ".hookshot_exefs").is_dir()
-            )
-            and (Path(installed["folder"]) / "romfs").is_dir()
-            and not (
-                Path(val or "/nonexistent").is_dir()
-                if kind == "folder"
-                else Path(val or "/nonexistent").is_file()
-            )
         ):
             c[key] = ""
         elif val:
@@ -177,15 +155,6 @@ def inputs(k, raw, installed, updating=False):
             raise ValueError("Нужен файл romfs.bin или папка romfs")
     if k == "bb" and c.get("dir"):
         checked_file(Path(c["dir"]) / "eboot.bin")
-    if k == "triforce":
-        if (c.get("nup") and c.get("dir")) or (not installed and not (c.get("nup") or c.get("dir"))):
-            raise ValueError("Выбери файл NUP или папку с дампом игры")
-        if c.get("nup") and Path(c["nup"]).suffix.lower() != ".nup":
-            raise ValueError("Требуется файл в формате NUP")
-        if c.get("dir"):
-            source = Path(c["dir"])
-            if not ((source / "exefs").is_dir() and (source / "romfs").is_dir()):
-                raise ValueError("Нужна папка с exefs и romfs")
     if k == "wind":
         if (c.get("dir") and c.get("archive")) or (not installed and not (c.get("dir") or c.get("archive"))):
             raise ValueError("Выбери папку игры или один WUA/WUX/WUD")
@@ -649,42 +618,6 @@ def install(k, r, c, old, stage, rebuild=False):
                 "BB_WRITE_LOG": "1",
             }
             args = [pkg, "--play"]
-        elif k == "triforce":
-            app = checked_file(pkg / "AppRun")
-            source = c.get("nup") or c.get("dir")
-            has_kept = (
-                ((folder / ".triforce_exefs").is_dir() or (folder / ".hookshot_exefs").is_dir())
-                and (folder / "romfs").is_dir()
-            )
-            if source and (not updating or not has_kept):
-                cmd = [app, "--cli", "--game", source, "--out", folder]
-            elif has_kept:
-                cmd = [app, "--cli", "--update", folder]
-            else:
-                raise ValueError("Выбери файл NUP или папку с дампом игры")
-            if rebuild:
-                cmd.append("--clean")
-            run(cmd, folder)
-            exe = next(
-                (
-                    p
-                    for p in (
-                        folder / "bin/triforce",
-                        folder / "triforce",
-                        folder / "bin/hookshot",
-                        folder / "hookshot",
-                    )
-                    if p.is_file()
-                ),
-                None,
-            )
-            if not exe:
-                raise ValueError("Нет ожидаемого файла: " + str(folder / "triforce"))
-            env = {
-                "HOOKSHOT_NO_UPDATE_CHECK": "1",
-                "HOS_LOG_FILE": "1",
-            }
-            args = [exe]
     # Existing Deck wrappers may configure gyro, translation, and injected input fixes.
     # In-place installers publish to precisely the target used by these wrappers.
     unchanged = old and k in ("totk", "astral", "wind", "nebula")

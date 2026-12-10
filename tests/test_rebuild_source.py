@@ -28,17 +28,15 @@ class RebuildSourceTest(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.touch()
         (self.root / "romfs").mkdir()
-        (self.root / ".triforce_exefs").mkdir()
         for game, key in (("totk", "base"), ("astral", "base"), ("botw", "dir"),
-                          ("wind", "archive"), ("luigi", "disc"), ("nebula", "disc"),
-                          ("triforce", "nup")):
+                          ("wind", "archive"), ("luigi", "disc"), ("nebula", "disc")):
             with self.subTest(game=game):
                 config = {key: str(self.root / "removed")}
                 old = dict(self.old, config=config)
                 self.assertFalse(builders.inputs(game, config, old, updating=True)[key])
                 for installed in ({}, old):
-                    # BOTW and Triforce can also rebuild from their existing extracted copies.
-                    if game in ("botw", "triforce") and installed:
+                    # BOTW can also rebuild from its existing extracted copy.
+                    if game == "botw" and installed:
                         continue
                     with self.assertRaises(ValueError):
                         builders.inputs(game, config, installed)
@@ -90,30 +88,6 @@ class RebuildSourceTest(unittest.TestCase):
                     args = self.run_cmd.call_args.args[0]
                     for key, path in config.items():
                         self.assertEqual(args[args.index("--" + key) + 1], path)
-
-    def test_triforce_install_update_and_rebuild(self):
-        (self.stage / "AppRun").touch()
-        fresh_dir = self.root / "triforce/game"
-        fresh_dir.mkdir(parents=True)
-        (fresh_dir / "triforce").touch()
-        nup = self.root / "oot.nup"
-        nup.touch()
-        # Fresh install with NUP
-        builders.install("triforce", {"version": "v0.9.2-linux.1"}, {"nup": str(nup)}, {}, self.stage, False)
-        args = self.run_cmd.call_args.args[0]
-        self.assertEqual(args[1:], ["--cli", "--game", str(nup), "--out", fresh_dir])
-        # Update using kept .triforce_exefs + romfs
-        (self.root / "bin").mkdir()
-        (self.root / "bin/triforce").touch()
-        (self.root / ".triforce_exefs").mkdir()
-        (self.root / "romfs").mkdir()
-        builders.install("triforce", {"version": "v0.9.2-linux.1"}, {}, self.old, self.stage, False)
-        args = self.run_cmd.call_args.args[0]
-        self.assertEqual(args[1:], ["--cli", "--update", self.root])
-        # Rebuild uses --clean
-        builders.install("triforce", {"version": "v0.9.2-linux.1"}, {}, self.old, self.stage, True)
-        args = self.run_cmd.call_args.args[0]
-        self.assertEqual(args[1:], ["--cli", "--update", self.root, "--clean"])
 
 
 if __name__ == "__main__":

@@ -10,9 +10,9 @@ from progress import parse_log_progress, read_job_progress
 
 
 class ProgressTest(unittest.TestCase):
-    def test_triforce_compile_stage_and_eta(self):
+    def test_at_stage_compile_and_eta(self):
         log = """
-Загрузка Triforce-v0.9.2-linux.1-x86_64.AppImage
+Загрузка Savage_Wind-v0.7.0-x86_64.AppImage
 @@stage read Reading your game files
 @@stage lift Translating the game to PC code
 @@progress 0.960
@@ -27,7 +27,7 @@ class ProgressTest(unittest.TestCase):
             {"value": 42, "label": "Компиляция", "eta": 495},
         )
 
-    def test_triforce_shaders_two_subphases(self):
+    def test_at_stage_shaders_two_subphases(self):
         log = """
 @@stage compile Compiling
 @@eta 12

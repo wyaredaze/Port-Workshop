@@ -4,7 +4,7 @@
 
 Build native game ports from your own files, add them to your Steam library, and update them together in Steam Deck Gaming Mode.
 
-**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Quick start](#quick-start) · [12 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
+**[Download Decky ZIP](https://github.com/wyaredaze/Port-Workshop/releases/latest)** · [Quick start](#quick-start) · [11 supported games](#supported-games) · [Request a port](docs/request-a-port.md) · [Русский](README.ru.md)
 
 </div>
 
@@ -36,7 +36,6 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 | The Legend of Zelda: Tears of the Kingdom | [totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) | Switch base game (NSP/XCI/NSZ/XCZ), prod.keys and an NSP/NSZ update: 1.1.0, 1.2.1 or 1.4.3. |
 | The Legend of Zelda: The Wind Waker HD | [ZeldaWWHDRecomp](https://github.com/ZeldaWWHDRecomp/ZeldaWWHDRecomp) | Wii U, USA/EUR/JPN, base version 0. Choose a folder with code/, content/ and meta/, or a WUA. WUX/WUD images also need the disc key and Wii U common key. |
 | The Legend of Zelda: Twilight Princess | [dusklight](https://github.com/TwilitRealm/dusklight) | GameCube or Wii retail disc, ISO or RVZ. All commercial releases except the Korean Wii disc are supported. |
-| The Legend of Zelda: Ocarina of Time | [Triforce](https://github.com/loteran/Triforce) | Switch 2 version 1.1.1. Select a `.nup` dump or an extracted folder containing `exefs/` and `romfs/`. |
 | Astral Chain | [astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) | Switch base game 1.0.0 (XCI/NSP), update 1.0.1 (NSP) and prod.keys. The update is required for a first install. |
 | Bloodborne | [bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) | PS4 with update 1.09. Select the folder containing the original eboot.bin. Verified by bbport: US CUSA00900 and EU GOTY CUSA03173. Other editions must pass its executable check. [Compatibility](https://github.com/ayozetr/bloodborne_linux/blob/0.70-linux.9/docs/COMPATIBILITY.md) |
 | God of War: Chains of Olympus | [gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) | PSP ISO/CHD. US UCUS98653; European UCES00842 has preview support in the upstream 1.6.0 release. |
@@ -47,7 +46,7 @@ Captured on Steam Deck in Gaming Mode with Port Workshop 0.2.19, a sample librar
 
 Support for Skyward Sword HD is paused. Existing installations and Steam shortcuts are preserved.
 
-**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Twilight Princess, Ocarina of Time (Triforce), Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, the Steam shortcut starts the game directly. Neither port has an in-game settings menu on L4.
+**Press L4 to open the port menu** in Breath of the Wild, Tears of the Kingdom, The Wind Waker HD, Twilight Princess, Astral Chain, Bloodborne, Luigi’s Mansion, and Super Mario Galaxy (Nebula). In **Super Mario Sunshine**, pause the game first, then press **L4**. For **God of War: Chains of Olympus** and **Ghost of Sparta**, the Steam shortcut starts the game directly. Neither port has an in-game settings menu on L4.
 
 Missing a game? [Request a port](docs/request-a-port.md).
 
@@ -68,7 +67,7 @@ Select a key or firmware entry to open its own screen. The header names the file
 
 ### Updates and automatic sleep
 
-**Update** reuses installed game data when the port supports it (including Tears of the Kingdom, Astral Chain, Breath of the Wild, Ocarina of Time, Wind Waker HD, Luigi's Mansion, and Super Mario Galaxy). **Rebuild** is the action to choose when you want to reprocess a dump. Source ports can reuse a compatible build directory. Switching Sunshine from 32 to 64 bits requires a fresh build.
+**Update** reuses installed game data when the port supports it (including Tears of the Kingdom, Astral Chain, Breath of the Wild, Wind Waker HD, Luigi's Mansion, and Super Mario Galaxy). **Rebuild** is the action to choose when you want to reprocess a dump. Source ports can reuse a compatible build directory. Switching Sunshine from 32 to 64 bits requires a fresh build.
 
 Games already queued or updating drop out of the available-update count. Follow them in **Queue and history**. If an update fails, the game becomes available to retry. Tears of the Kingdom supports both the standard and PGO Linux AppImages. Sunshine follows the game revision pinned by the stable SMS Launcher release.
 
