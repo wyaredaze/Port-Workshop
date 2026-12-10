@@ -38,6 +38,11 @@ type Game = {
   supported: boolean;
   menu_grip: boolean;
 };
+type Progress = {
+  value: number;
+  label: string;
+  eta?: number | null;
+};
 type Job = {
   num: number;
   game: string;
@@ -47,6 +52,7 @@ type Job = {
   new: string;
   stamp: string;
   note: string;
+  progress?: Progress | null;
 };
 const consoleFields = {
   switchFiles: ["keys", "title_keys", "firmware"],
@@ -88,6 +94,8 @@ type Link = {
   exe: string;
   ids: number[];
   cover: string;
+  icon?: string;
+  icon_image?: string;
   needs_cover: boolean;
   controls_pending: boolean;
   menu_grip: boolean;
@@ -137,6 +145,7 @@ function Row({
   primary = false,
   cover,
   strip,
+  progress,
 }: {
   label: string;
   detail?: string;
@@ -145,6 +154,7 @@ function Row({
   primary?: boolean;
   cover?: string;
   strip?: string[];
+  progress?: number;
 }) {
   return (
     <PanelSectionRow>
@@ -157,6 +167,14 @@ function Row({
           <span>
             {label}
             {detail && <small>{detail}</small>}
+            {typeof progress === "number" && (
+              <progress
+                className="pw-bar"
+                aria-label={label}
+                value={progress}
+                max={100}
+              />
+            )}
           </span>
           {strip && strip.length > 0 && (
             <span className="pw-strip" aria-hidden="true">
@@ -282,44 +300,104 @@ function requiredField(g: Game, f: Field, c: Config, source: string) {
   }
   return !f.optional && !Array.isArray(f.kind);
 }
-function logProgress(log: string) {
-  for (const line of log.trim().split("\n").reverse()) {
-    try {
-      const e = JSON.parse(line);
-      if (e.event === "progress" && typeof e.percent === "number")
-        return {
-          value: Math.max(0, Math.min(100, e.percent)),
-          label:
-            (
-              {
-                copy: t("Копирование"),
-                build: t("Сборка"),
-                shaders: t("Шейдеры"),
-              } as Record<string, string>
-            )[e.stage] || t("Подготовка"),
-        };
-      if (e.type === "progress" && e.total > 0 && typeof e.done === "number")
-        return {
-          value: Math.min(100, Math.floor((100 * e.done) / e.total)),
-          label:
-            (
-              {
-                compile: t("Компиляция"),
-                prepare: t("Подготовка"),
-                lift: t("Перевод кода"),
-              } as Record<string, string>
-            )[e.step] ||
-            e.step ||
-            t("Текущий этап"),
-        };
-    } catch {
-      /* Plain-text installer output. */
+const stageLabels: Record<string, string> = {
+  read: "Чтение файлов",
+  lift: "Перевод кода",
+  compile: "Компиляция",
+  finish: "Сборка",
+  shaders: "Шейдеры",
+  copy: "Копирование",
+  build: "Сборка",
+  check: "Проверка файлов",
+  prepare: "Подготовка",
+  shapes: "Подготовка",
+};
+function formatEta(seconds: number) {
+  if (seconds < 60) return t("< 1 мин");
+  const totalMinutes = Math.round(seconds / 60);
+  if (totalMinutes < 60) return t("~{0} мин", totalMinutes);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return t("~{0} ч {1} мин", hours, minutes);
+}
+function formatProgress(p: Progress) {
+  const base = `${t(p.label)} · ${p.value}%`;
+  return p.eta && p.eta > 0 ? `${base} · ${formatEta(p.eta)}` : base;
+}
+function logProgress(log: string): Progress | null {
+  let stage: string | null = null;
+  let shaderDriverPhase = false;
+  let value: number | null = null;
+  let label: string | null = null;
+  let eta: number | null = null;
+  for (const raw of log.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith("@@")) {
+      const stageMatch = line.match(/^@@stage\s+(\S+)(?:\s+.*)?$/);
+      if (stageMatch) {
+        stage = stageMatch[1];
+        shaderDriverPhase = false;
+        label = stageLabels[stage] || "Текущий этап";
+        value = 0;
+        eta = null;
+        continue;
+      }
+      const progMatch = line.match(/^@@progress\s+(0(?:\.\d+)?|1(?:\.0+)?)$/);
+      if (progMatch) {
+        value = Math.max(0, Math.min(100, Math.round(Number(progMatch[1]) * 100)));
+        if (stage === "shaders" && shaderDriverPhase) label = "Компиляция шейдеров";
+        else if (stage) label = stageLabels[stage] || "Текущий этап";
+        else if (!label) label = "Текущий этап";
+        continue;
+      }
+      const etaMatch = line.match(/^@@eta\s+(\d+)$/);
+      if (etaMatch) {
+        const sec = Number(etaMatch[1]);
+        eta = sec > 0 ? sec : null;
+        continue;
+      }
+    }
+    if (/vk:\s+prepared\s+\d+\s+shader\s+programs/.test(line)) {
+      shaderDriverPhase = true;
+      label = "Компиляция шейдеров";
+      continue;
+    }
+    if (line.startsWith("{")) {
+      try {
+        const e = JSON.parse(line);
+        if (e.event === "progress" && typeof e.percent === "number") {
+          value = Math.max(0, Math.min(100, Math.round(e.percent)));
+          label = stageLabels[e.stage] || "Подготовка";
+          eta = null;
+          continue;
+        }
+        if (e.type === "progress" && e.total > 0 && typeof e.done === "number") {
+          value = Math.max(0, Math.min(100, Math.floor((100 * e.done) / e.total)));
+          label = stageLabels[e.step] || e.step || "Текущий этап";
+          eta = null;
+          continue;
+        }
+      } catch {
+        /* Plain-text installer output. */
+      }
     }
     const match = line.match(/^progress (0(?:\.\d+)?|1(?:\.0+)?) (.+)$/);
-    if (match)
-      return { value: Math.round(Number(match[1]) * 100), label: match[2] };
+    if (match) {
+      value = Math.max(0, Math.min(100, Math.round(Number(match[1]) * 100)));
+      label = match[2];
+      eta = null;
+      continue;
+    }
+    const cmake = line.match(/^\[\s*(\d{1,3})%\]/);
+    if (cmake) {
+      value = Math.max(0, Math.min(100, Number(cmake[1])));
+      label = "Компиляция";
+      eta = null;
+    }
   }
-  return null;
+  if (value === null) return null;
+  return eta !== null ? { value, label: label || "Текущий этап", eta } : { value, label: label || "Текущий этап" };
 }
 const styles = `
 #pw-host-title button.pw-settings{display:grid;place-items:center;flex:none;width:32px;height:28px;min-height:0;min-width:0!important;padding:0!important;margin:0}
@@ -345,14 +423,37 @@ ${gamepadDialogClasses?.Field ? `.pw-content .${gamepadDialogClasses.Field}:has(
 .pw-info.good{border-left:3px solid #70cec0}.pw-info.warn{border-left:3px solid #efbd77}
 .pw-info strong{font-size:15px}.pw-body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
 .pw-steps{display:flex;gap:5px;margin:4px 0 11px}.pw-steps i{height:3px;border-radius:4px;flex:1;background:#536270}.pw-steps i.on{background:#65d4e9}
+.pw-bar{display:block;width:100%;height:4px;margin-top:6px;accent-color:#65d4e9;border-radius:2px}
 `;
-function capsule(title: string) {
+async function capsule(title: string, iconImage?: string) {
   const c = document.createElement("canvas");
   c.width = 600;
   c.height = 900;
   const g = c.getContext("2d")!;
   g.fillStyle = "#182738";
   g.fillRect(0, 0, 600, 900);
+  if (iconImage) {
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src =
+          "data:image/" +
+          (iconImage.startsWith("/9j/") ? "jpeg" : "png") +
+          ";base64," +
+          iconImage;
+      });
+      const maxW = 420;
+      const maxH = 420;
+      const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      g.drawImage(img, Math.round((600 - w) / 2), Math.round(90 + (maxH - h) / 2), w, h);
+    } catch {
+      /* Fall back to text-only capsule. */
+    }
+  }
   g.fillStyle = "#8ddadb";
   g.fillRect(44, 580, 72, 6);
   g.fillStyle = "white";
@@ -433,8 +534,11 @@ async function publish(k: string) {
       id,
       '"' + data.exe.slice(0, data.exe.lastIndexOf("/")) + '"',
     );
+    if (data.icon && typeof apps.SetShortcutIcon === "function") {
+      apps.SetShortcutIcon(id, data.icon);
+    }
     if (data.needs_cover || data.cover) {
-      let img = data.cover || capsule(data.title);
+      let img = data.cover || (await capsule(data.title, data.icon_image));
       await apps.SetCustomArtworkForApp(
         id,
         img,
@@ -906,7 +1010,23 @@ function Panel() {
     go(screen);
   });
   const doCheck = (ids: string[]) => run(() => check(ids));
-  const progress = logJob?.status === "running" ? logProgress(details) : null;
+  const tailProgress = logJob?.status === "running" ? logProgress(details) : null;
+  const jobProgress = (j?: Job): Progress | null => {
+    if (!j || j.status !== "running") return null;
+    const base = j.progress ?? null;
+    if (logJob?.num === j.num && tailProgress) {
+      return {
+        value: tailProgress.value,
+        label:
+          tailProgress.label === "Текущий этап" && base?.label
+            ? base.label
+            : tailProgress.label,
+        eta: tailProgress.eta ?? base?.eta ?? null,
+      };
+    }
+    return base;
+  };
+  const progress = jobProgress(job);
   const title = (key: string) =>
     s.games.find((x) => x.id === key)?.title || (key === "sky" ? "Zelda · Skyward Sword HD" : key);
   const selectedFile = g?.fields.find((f) => f.key === editFile);
@@ -1129,20 +1249,19 @@ function Panel() {
     ]
       .filter(Boolean)
       .join(" · ");
-  const jobRow = (j: Job) => (
-    <Row
-      key={j.num}
-      cover={covers[j.game]}
-      label={title(j.game)}
-      detail={
-        summary(j) +
-        (j.status === "running" && progress
-          ? " · " + progress.label + " " + progress.value + "%"
-          : "")
-      }
-      onClick={() => openJob(j)}
-    />
-  );
+  const jobRow = (j: Job) => {
+    const p = jobProgress(j);
+    return (
+      <Row
+        key={j.num}
+        cover={covers[j.game]}
+        label={title(j.game)}
+        detail={summary(j) + (p ? " · " + formatProgress(p) : "")}
+        progress={p?.value}
+        onClick={() => openJob(j)}
+      />
+    );
+  };
   return (
     <div
       className="pw-panel"
@@ -1225,14 +1344,18 @@ function Panel() {
             {msg && <Info title={t("Сообщение")} detail={diagnostic(msg)} />}
             {view === "home" && (
               <>
-                {currentJob && (
-                  <Row
-                    primary
-                    label={t("Сборка · {0}", title(currentJob.game))}
-                    detail={t(statuses[currentJob.status])}
-                    onClick={() => openJob(currentJob)}
-                  />
-                )}
+                {currentJob && (() => {
+                  const p = jobProgress(currentJob);
+                  return (
+                    <Row
+                      primary
+                      label={t("Сборка · {0}", title(currentJob.game))}
+                      detail={p ? formatProgress(p) : t(statuses[currentJob.status])}
+                      progress={p?.value}
+                      onClick={() => openJob(currentJob)}
+                    />
+                  );
+                })()}
                 {!s.games.length ? (
                   <Info title={t("Загружаю библиотеку…")} />
                 ) : updates.length ? (
@@ -1989,11 +2112,9 @@ function Panel() {
                 )}
                 {progress && (
                   <div className="pw-body">
-                    <strong>
-                      {progress.label} · {progress.value}%
-                    </strong>
+                    <strong>{formatProgress(progress)}</strong>
                     <progress
-                      aria-label={progress.label}
+                      aria-label={t(progress.label)}
                       style={{ width: "100%", accentColor: "#65d4e9" }}
                       value={progress.value}
                       max={100}

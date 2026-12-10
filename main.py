@@ -14,6 +14,7 @@ from storage import DATA, db, read, put, detect, records, release, existing_id
 from builders import inputs, atomic
 import game_files
 import controller_profiles
+from progress import read_job_progress
 
 
 def user_session_env():
@@ -166,7 +167,11 @@ class Plugin:
                     supported=p["asset"] != "windows",
                 )
             )
-        return dict(games=rows, history=records(), consoleFiles=console_paths(), removedLinks=read("settings", "removed_links"), home=str(HOME))
+        history = records()
+        for item in history:
+            if item.get("status") == "running":
+                item["progress"] = read_job_progress(DATA / f"{int(item['num'])}.log")
+        return dict(games=rows, history=history, consoleFiles=console_paths(), removedLinks=read("settings", "removed_links"), home=str(HOME))
 
     async def set_console_file(self, key, value):
         if key not in CONSOLE_FIELDS:
@@ -354,6 +359,48 @@ class Plugin:
             raise ValueError("Game is not installed")
         return dict(url=controller_profiles.prepare(k), ids=old.get("ids") or existing_id(k))
 
+    @staticmethod
+    def _bundled_icon(k, r):
+        folder = Path(r.get("folder", ""))
+        launch_dir = Path(r.get("launch", "")).parent
+        for candidate in (
+            folder / f"{k}.png",
+            folder / "icon.png",
+            folder / "artwork" / "icon.png",
+            launch_dir / "icon.png",
+        ):
+            if candidate.is_file():
+                return candidate
+        return None
+
+    @staticmethod
+    def _bundled_cover(r):
+        folder = Path(r.get("folder", ""))
+        for candidate in (
+            folder / "artwork" / "portrait.jpg",
+            folder / "artwork" / "portrait.png",
+            folder / "artwork" / "cover.jpg",
+            folder / "artwork" / "cover.png",
+        ):
+            if candidate.is_file():
+                return candidate
+        return None
+
+    @staticmethod
+    def _read_image_b64(path, strict=False):
+        if not path or not path.is_file():
+            return ""
+        if path.stat().st_size > 12 * 1024 * 1024:
+            if strict:
+                raise ValueError("Обложка больше 12 МБ")
+            return ""
+        raw = path.read_bytes()
+        if not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+            if strict:
+                raise ValueError("Нужна обложка PNG или JPEG")
+            return ""
+        return base64.b64encode(raw).decode()
+
     async def shortcut(self, k):
         r = read("records", k)
         if not r.get("link_pending"):
@@ -361,19 +408,18 @@ class Plugin:
         cover = r["config"].get("cover")
         image = ""
         if cover:
-            p = Path(cover)
-            if p.is_file():
-                if p.stat().st_size > 12 * 1024 * 1024:
-                    raise ValueError("Обложка больше 12 МБ")
-                raw = p.read_bytes()
-                if not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
-                    raise ValueError("Нужна обложка PNG или JPEG")
-                image = base64.b64encode(raw).decode()
+            image = self._read_image_b64(Path(cover), strict=True)
+        if not image:
+            image = self._read_image_b64(self._bundled_cover(r))
+        icon_path = self._bundled_icon(k, r)
+        icon_image = self._read_image_b64(icon_path) if not image else ""
         return dict(
             title=PORTS[k]["name"],
             exe=r["launch"],
             ids=r.get("ids") or existing_id(k),
             cover=image,
+            icon=str(icon_path) if icon_path else "",
+            icon_image=icon_image,
             menu_grip=k in controller_profiles.MENU_BINDINGS,
             controls_pending=r.get("controls_pending", False),
             needs_cover=r.get("needs_cover", not bool(r.get("ids"))),
