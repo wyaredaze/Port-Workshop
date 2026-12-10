@@ -12,16 +12,30 @@ import tarfile
 import tempfile
 from pathlib import Path
 from urllib.request import Request
-from port_https import open_https
+from port_https import open_https, user_agent
 from catalog import GAMES, HOME, ROOT, PORTS, FIELDS, url
 
 
 def atomic(path, text, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w") as f:
-        f.write(text)
-    os.chmod(f.name, mode)
-    os.replace(f.name, path)
+    tmp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, delete=False, mode="w", encoding="utf-8"
+        ) as f:
+            tmp_name = f.name
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+        tmp_name = None
+    finally:
+        if tmp_name:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
 
 
 def run(args, cwd=None, env=None):
@@ -133,11 +147,12 @@ def inputs(k, raw, installed, updating=False):
     if k in ("sms", "luigi", "nebula") and c.get("disc") and Path(c["disc"]).suffix.lower() in (".iso", ".gcm"):
         with Path(c["disc"]).open("rb") as stream:
             header = stream.read(8)
-        supported = {
-            "sms": ("GMSE01",),
-            "nebula": ("RMGE01", "RMGP01", "RMGJ01"),
-            "luigi": ({"USA": "GLME01", "PAL": "GLMP01", "JPN": "GLMJ01"}[c.get("region", "USA")],),
-        }[k]
+        if k == "sms":
+            supported = ("GMSE01",)
+        elif k == "nebula":
+            supported = ("RMGE01", "RMGP01", "RMGJ01")
+        else:
+            supported = ({"USA": "GLME01", "PAL": "GLMP01", "JPN": "GLMJ01"}[c.get("region", "USA")],)
         if len(header) < 8 or header[:6].decode("ascii", errors="replace") not in supported or header[7] != 0:
             raise ValueError(f"{PORTS[k]['name']}: {', '.join(supported)} (Rev 0)")
     if k in ("astral", "totk") and (c.get("base") or c.get("update")):
@@ -174,7 +189,7 @@ def inputs(k, raw, installed, updating=False):
     if k == "wind":
         if (c.get("dir") and c.get("archive")) or (not installed and not (c.get("dir") or c.get("archive"))):
             raise ValueError("Выбери папку игры или один WUA/WUX/WUD")
-        if c.get("archive", "").lower().endswith((".wux", ".wud")) and not (
+        if (c.get("archive") or "").lower().endswith((".wux", ".wud")) and not (
             c.get("disc_key") and c.get("common_key")
         ):
             raise ValueError("Для WUX/WUD нужны оба ключа")
@@ -182,7 +197,7 @@ def inputs(k, raw, installed, updating=False):
 
 
 def package(k, r, stage):
-    if not re.fullmatch(r"[\w.+-]+", r["file"]):
+    if r["file"] in (".", "..") or not re.fullmatch(r"[\w.+-]+", r["file"]):
         raise ValueError("Недопустимое имя пакета")
     archive = stage / r["file"]
     digest = r.get("digest") or ""
@@ -203,7 +218,7 @@ def package(k, r, stage):
     print("Загрузка " + archive.name, flush=True)
     with (
         open_https(
-            Request(r["asset"], headers={"User-Agent": "PortWorkshop"}), timeout=90
+            Request(r["asset"], headers={"User-Agent": user_agent()}), timeout=90
         ) as response,
         archive.open("wb") as f,
     ):
@@ -222,9 +237,13 @@ def package(k, r, stage):
         return stage / "squashfs-root"
     with tarfile.open(archive) as tar:
         tar.extractall(stage, filter="data")
-    return next(
-        stage.rglob("install.sh" if k == "nebula" else "LuigisMansionRecompiled.sh")
-    ).parent
+    found = next(
+        stage.rglob("install.sh" if k == "nebula" else "LuigisMansionRecompiled.sh"),
+        None,
+    )
+    if found is None:
+        raise ValueError("В архиве отсутствует установщик")
+    return found.parent
 
 
 def source_build(k, r, stage, c, old, folder, updating):
@@ -248,10 +267,10 @@ def source_build(k, r, stage, c, old, folder, updating):
         run(["git", "init", "-q", src])
         run(["git", "remote", "add", "origin", url(k) + ".git"], src)
     run(["git", "fetch", "--depth=1", "origin", ref], src)
-    run(["git", "checkout", "--detach", "FETCH_HEAD"], src)
+    run(["git", "checkout", "--force", "--detach", "FETCH_HEAD"], src)
     if old and k == "sms":
         legacy = GAMES / "sunshine-native/port"
-        if legacy.is_dir():
+        if legacy.is_dir() and (src / "decomp-patches").is_dir():
             for patch in (legacy / "decomp-patches").glob("*.patch"):
                 if not (src / "decomp-patches" / patch.name).exists():
                     shutil.copy2(patch, src / "decomp-patches")
@@ -265,15 +284,21 @@ def source_build(k, r, stage, c, old, folder, updating):
     buildctx = Path(__file__).parent / "toolchain"
     image = "localhost/port-workshop-build:1"
     run(["podman", "build", "-q", "-t", image, buildctx])
+
+    def _mount(host_path, target_path, readonly=False):
+        escaped = str(host_path).replace('"', '""')
+        spec = f'type=bind,"src={escaped}",dst={target_path}'
+        return spec + (",readonly" if readonly else "")
+
     container = [
         "podman",
         "run",
         "--rm",
         "--userns=keep-id",
-        "-v",
-        f"{src}:/src:rw",
-        "-v",
-        f"{disc}:/input/disc:ro",
+        "--mount",
+        _mount(src, "/src"),
+        "--mount",
+        _mount(disc, "/input/disc", readonly=True),
         "-w",
         "/src",
         image,
@@ -320,7 +345,7 @@ def source_build(k, r, stage, c, old, folder, updating):
     game = ids[-1] + "_full"
     base = "UCUS98653" if k == "olympus" else "UCUS98737"
     gen = "build/gen/" + game
-    (src / gen).mkdir(parents=True)
+    (src / gen).mkdir(parents=True, exist_ok=True)
     run(
         container
         + [
@@ -467,19 +492,27 @@ def install(k, r, c, old, stage, rebuild=False):
             command = (
                 [pkg / "AppRun"] if k == "astral" else [pkg / "python/bin/python3"]
             )
-            if rebuild:
-                marker = folder / PORTS[k]["marker"]
-                state = json.loads(marker.read_text())
-                shutil.copy2(marker, stage / "previous-install.json")
+            previous_marker = None
+            marker = folder / PORTS[k]["marker"]
+            if rebuild and marker.is_file():
+                state = json.loads(marker.read_text(encoding="utf-8"))
+                previous_marker = stage / "previous-install.json"
+                shutil.copy2(marker, previous_marker)
                 steps = ["lift", "compile", "prepare"]
                 # The upstream cache can skip a newly selected base when the update is unchanged.
                 if c.get("base") and c.get("update") and c.get("keys"):
                     steps.append("extract")
                     state["inputs"] = {}
-                for step in steps:
-                    state["steps"].pop(step, None)
+                if isinstance(state.get("steps"), dict):
+                    for step in steps:
+                        state["steps"].pop(step, None)
                 atomic(marker, json.dumps(state))
-            run(command + ["-m", "installer", "--dest", folder, *flags], pkg)
+            try:
+                run(command + ["-m", "installer", "--dest", folder, *flags], pkg)
+            except BaseException:
+                if previous_marker and previous_marker.is_file():
+                    atomic(marker, previous_marker.read_text(encoding="utf-8"))
+                raise
             args = [checked_file(folder / ("astralchain" if k == "astral" else "totk"))]
         elif k == "wind":
             if updating:

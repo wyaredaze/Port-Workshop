@@ -1,5 +1,5 @@
-import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -45,11 +45,43 @@ class GameFilesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 files.import_save("wind", self.record, dest, self.source)
 
-    def test_uninstall_then_restore_from_trash(self):
+    def test_reject_psp_parent_traversal_and_symlinks(self):
+        psp_game = files.ROOT / "olympus/game"
+        savedata = psp_game / "ms0/PSP/SAVEDATA"
+        savedata.mkdir(parents=True)
+        psp_record = {"folder": str(psp_game)}
+
+        slot_dir = files.HOME / "psp_slot"
+        slot_dir.mkdir()
+        (slot_dir / "PARAM.SFO").write_text("sfo")
+        (slot_dir / "DATA.BIN").write_text("save")
+
+        # Valid PARAM.SFO subfolder import creates SAVEDATA/psp_slot
+        files.import_save("olympus", psp_record, savedata, slot_dir)
+        self.assertEqual((savedata / "psp_slot/DATA.BIN").read_text(), "save")
+
+        # Source ending in /.. resolves to psp_slot (not ".."), staying inside SAVEDATA
+        sub = slot_dir / "child"
+        sub.mkdir()
+        files.import_save("olympus", psp_record, savedata, sub / "..")
+        self.assertTrue((savedata / "psp_slot").is_dir())
+        self.assertFalse((psp_game / "ms0/PSP/DATA.BIN").exists())
+
+        # Symlink inside source folder is rejected
+        bad_dir = files.HOME / "bad_save"
+        bad_dir.mkdir()
+        (bad_dir / "evil").symlink_to(self.source)
+        with self.assertRaises(ValueError):
+            files.import_save("wind", self.record, self.save, bad_dir)
+
+    def test_uninstall_moves_to_trash_and_backs_up_saves(self):
         trash = files.HOME / "trash"
-        def move(args, check):
-            self.assertEqual(args[:3], ["gio", "trash", "--"])
+
+        def move(args, **kwargs):
+            self.assertEqual(args[1:3], ["trash", "--"])
+            self.assertTrue(kwargs.get("check"))
             shutil.move(args[-1], trash)
+
         with patch.object(files.subprocess, "run", side_effect=move):
             files.uninstall("wind", self.record)
         self.assertFalse(self.game.exists())
@@ -58,10 +90,11 @@ class GameFilesTest(unittest.TestCase):
         self.assertEqual(next((files.DATA / "save-backups").rglob("slot")).read_text(), "before")
 
     def test_failed_trash_restores_installation(self):
-        with patch.object(files.subprocess, "run", side_effect=OSError), self.assertRaises(OSError):
-            files.uninstall("wind", self.record)
-        self.assertTrue(self.game.is_dir())
-        self.assertEqual((self.save / "slot").read_text(), "before")
+        for exc in (OSError("gio missing"), subprocess.CalledProcessError(1, ["gio"])):
+            with patch.object(files.subprocess, "run", side_effect=exc), self.assertRaises(type(exc)):
+                files.uninstall("wind", self.record)
+            self.assertTrue(self.game.is_dir())
+            self.assertEqual((self.save / "slot").read_text(), "before")
 
 
 if __name__ == "__main__":

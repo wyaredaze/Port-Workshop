@@ -68,21 +68,23 @@ Select a key or firmware entry to open its own screen. The header names the file
 
 ### Updates and automatic sleep
 
-**Update** reuses installed game data when the port supports it. Tears of the Kingdom and Astral Chain keep their installer caches. Wind Waker HD updates the existing installation, and Super Mario Galaxy reuses its prepared game pack. **Rebuild** is the action to choose when you want to reprocess a dump. Source ports can reuse a compatible build directory. Switching Sunshine from 32 to 64 bits requires a fresh build.
+**Update** reuses installed game data when the port supports it (including Tears of the Kingdom, Astral Chain, Breath of the Wild, Ocarina of Time, Wind Waker HD, Luigi's Mansion, and Super Mario Galaxy). **Rebuild** is the action to choose when you want to reprocess a dump. Source ports can reuse a compatible build directory. Switching Sunshine from 32 to 64 bits requires a fresh build.
 
 Games already queued or updating drop out of the available-update count. Follow them in **Queue and history**. If an update fails, the game becomes available to retry. Tears of the Kingdom supports both the standard and PGO Linux AppImages. Sunshine follows the game revision pinned by the stable SMS Launcher release.
 
 The Deck stays awake during installs, updates and rebuilds, including between jobs. Closing the panel lets the queue continue. Your usual automatic sleep timer applies again when the queue finishes or the worker exits, including after an error.
 
-Port Workshop is an independent community plugin for Decky Loader. The interface supports English and Russian. Switch languages using the settings gear in the home screen header. Set shared console files under Settings, or choose them during installation. Compatible ports reuse these paths. Select a configured file to change it for one game or for every game using the shared path.
-
-Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd session. Ports built from Git also need rootless Podman for the Debian build container.
-
 **My games → Import saves** accepts a native save file or a folder with the same layout as the displayed save directory. Choose a slot subfolder if needed. Matching files are backed up before replacement. **Uninstall game** previews the installation paths and moves their contents to Trash, then removes the Steam shortcut. Save backups are kept in `~/.local/share/port-workshop/save-backups/`.
 
-For Wind Waker HD, selecting a folder, WUA, WUX or WUD and choosing **Rebuild** imports that source. With no source selected, the port rebuilds from the installed game files.
+In Wind Waker HD, Vulkan shader preparation is enabled by default. Selecting a folder, WUA, WUX or WUD and choosing **Rebuild** imports that source. With no source selected, the port rebuilds from the installed game files.
 
-## Game files and storage
+## Plugin settings
+
+Port Workshop is an independent community plugin for Decky Loader. The interface supports English and Russian. Switch languages using the settings gear in the home screen header. Set shared console files under Settings, or choose them during installation. Compatible ports reuse these paths. Select a configured file to change it for one game or for every game using the shared path.
+
+## Requirements and storage
+
+Use a Steam Deck with Decky Loader, Python 3.12 or newer, and a user systemd session. Ports built from Git also need rootless Podman for the Debian build container.
 
 Each adapter asks for its own inputs. Wind Waker accepts a prepared folder, WUA, or WUX/WUD with locally supplied keys, and offers Vulkan shader preparation. PSP ports use the corresponding disc image. Sunshine expects a US GMSE01 Rev 0 disc, and Bloodborne expects an extracted game containing `eboot.bin`. Use game files you have the right to use.
 

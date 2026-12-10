@@ -6,7 +6,7 @@
 
 ## Каталог
 
-Плагин хранит адреса upstream и собственные адаптеры. Пакеты, исходники портов, их подмодули, игровые данные, ключи и изображения обложек не входят в поставку. Запрошенные пользователем материалы загружаются непосредственно на его устройство. У исходных проектов и отдельных компонентов могут быть разные условия. Сведения ниже относятся к проверенным репозиториям на 30 ноября 2026 года.
+Плагин хранит адреса upstream и собственные адаптеры. Пакеты, исходники портов, их подмодули, игровые данные, ключи и изображения обложек не входят в поставку. Запрошенные пользователем материалы загружаются непосредственно на его устройство. У исходных проектов и отдельных компонентов могут быть разные условия. Сведения ниже относятся к проверенным репозиториям на 10 декабря 2026 года.
 
 - [valentderah/totk-pc-recomp](https://github.com/valentderah/totk-pc-recomp) — MIT.
 - [captainj-sparrow/astral-chain-pc-recomp](https://github.com/captainj-sparrow/astral-chain-pc-recomp) — MIT.
@@ -16,10 +16,9 @@
 - [keepvaibin/nebula](https://github.com/keepvaibin/nebula) — GPL-3.0.
 - [ayozetr/bloodborne_linux](https://github.com/ayozetr/bloodborne_linux) — GPL-3.0.
 - [chasem-dev/sms-pc-port](https://github.com/chasem-dev/sms-pc-port) — MIT.
+- [chasem-dev/sms-launcher](https://github.com/chasem-dev/sms-launcher) — MIT (используется для получения манифеста стабильного коммита Super Mario Sunshine).
 - [DrummingBird1/gow-psp-recomp](https://github.com/DrummingBird1/gow-psp-recomp) — GPL-3.0.
-- [LuisDevGaming/Mansion2Recomp](https://github.com/LuisDevGaming/Mansion2Recomp) — AGPL-3.0; дополнительно NOTICE.txt, SwitchRecomp by MZ Labs.
-- [Apolinario/SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp/src/tag/v2.2.0/LICENSE) — MIT; для компонентов действуют отдельные уведомления.
-
+- [loteran/Triforce](https://github.com/loteran/Triforce) — см. репозиторий upstream и лицензии его компонентов.
+- [Apolinario/SkyRecomp](https://codefloe.com/Apolinario/SkyRecomp/src/tag/v2.2.0/LICENSE) — MIT (поддержка Skyward Sword HD в каталоге временно приостановлена; для компонентов действуют отдельные уведомления).
 - [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp/blob/main/LICENSE) — собственный код проекта распространяется по MIT. Для сторонних компонентов действуют их лицензии. Плагин получает официальный AppImage с GitHub Releases.
-
-For Breath of the Wild NSP/XCI input, the plugin downloads the standalone MIT-licensed [nsromexefs v0.1.1](https://github.com/SirEdmundiumRockwell/nsromexefs/releases/tag/v0.1.1) Linux CLI at build time and verifies the upstream archive SHA-256.
+- [nsromexefs v0.1.1](https://github.com/SirEdmundiumRockwell/nsromexefs/releases/tag/v0.1.1) — MIT (используется на этапе сборки для NSP/XCI Breath of the Wild; контрольная сумма SHA-256 проверяется перед запуском).

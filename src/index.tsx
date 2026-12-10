@@ -1,4 +1,4 @@
-import { chooseLanguage, diagnostic, getLanguage, t } from "./locale";
+import { chooseLanguage, diagnostic, getLanguage, subscribeLanguage, t } from "./locale";
 import {
   useCallback,
   useEffect,
@@ -58,7 +58,7 @@ const consoles: Record<ConsoleScreen, string> = {
   wiiFiles: "Wii U",
 };
 const setConsoleFile = callable<[string, string], boolean>("set_console_file");
-type Snapshot = { removedLinks?: Record<string, number[]>; consoleFiles?: Config; games: Game[]; history: Job[] };
+type Snapshot = { removedLinks?: Record<string, number[]>; consoleFiles?: Config; home?: string; games: Game[]; history: Job[] };
 const artwork = callable<[string[]], Record<string, string>>("artwork");
 const snapshot = callable<[], Snapshot>("snapshot");
 const check = callable<[string[]], boolean>("check");
@@ -70,8 +70,15 @@ type Management = { saves: string[]; files: string[] };
 const management = callable<[string], Management>("game_management");
 const manageFiles = callable<[string, string, string, string], string | number[]>("manage_files");
 const finishRemoval = callable<[string], boolean>("finish_removal");
+function getSteamApps() {
+  const apps = (window as any).SteamClient?.Apps;
+  if (!apps) throw Error(t("Steam недоступен"));
+  return apps;
+}
 async function removeLinks(key: string, ids: number[]) {
-  for (const appid of ids) await (window as any).SteamClient.Apps.RemoveShortcut(appid);
+  const apps = getSteamApps();
+  if (typeof apps.RemoveShortcut !== "function") throw Error(t("Steam недоступен"));
+  for (const appid of ids) await apps.RemoveShortcut(appid);
   await finishRemoval(key);
 }
 const tail = callable<[number], string>("log_tail");
@@ -320,7 +327,7 @@ const styles = `
 .pw-nav[data-pinned]{padding-block:6px 8px}
 .pw-panel{overflow-anchor:none}
 /* Decky highlights both the field and its control. Keep the control highlight. */
-.pw-content .${gamepadDialogClasses?.Field}:has(button, [role="button"], [role="combobox"]){background-color:transparent!important}
+${gamepadDialogClasses?.Field ? `.pw-content .${gamepadDialogClasses.Field}:has(button, [role="button"], [role="combobox"]){background-color:transparent!important}` : ""}
 .pw-content{position:relative;isolation:isolate;z-index:0}
 .pw-nav.pw-library-nav{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px}
 .pw-nav h2{min-width:0;font-size:15px;line-height:20px;margin:0;white-space:nowrap}
@@ -374,7 +381,9 @@ async function configureControls(k: string, shortcutId?: number, migrateOnly = f
   const index = store?.m_controllerList?.find((device: {eControllerType: number}) =>
     device.eControllerType === 4)?.nControllerIndex;
   if (index == null) throw Error(t("Встроенный контроллер Steam Deck недоступен"));
-  const get = () => steam.SteamClient.Input.GetConfigForAppAndController(id, index);
+  const input = steam.SteamClient?.Input;
+  if (!input?.GetConfigForAppAndController) throw Error(t("Steam недоступен"));
+  const get = () => input.GetConfigForAppAndController(id, index);
   const current = await get();
   if (!current?.URL) throw Error(t("Steam ещё загружает раскладку"));
   const legacy = current.URL === `template://port_workshop_${k}_neptune_v1.vdf`;
@@ -392,44 +401,52 @@ async function configureControls(k: string, shortcutId?: number, migrateOnly = f
   throw Error(t("Steam не подтвердил применение раскладки"));
 }
 
+const publishingIds = new Set<string>();
+const autoPublishAttempted = new Set<string>();
 async function publish(k: string) {
-  const data = await shortcut(k);
-  if (!data) return;
-  const apps = (window as any).SteamClient.Apps;
-  if (data.ids.length > 1)
-    throw Error(t("Найдено несколько ярлыков. Выбери один аккаунт Steam."));
-  let id = data.ids[0];
-  const created = !id;
-  if (!id) {
-    id = await apps.AddShortcut(data.title, data.exe, "", "");
-    if (!id) throw Error(t("Steam не создал ярлык"));
-    await linked(k, id, false);
-  }
-  if (created || data.controls_pending) {
-    // Steam Input initially uses the executable basename (often "launch.sh") as its layout key.
-    await apps.SetShortcutName(id, data.title);
-    const store = (window as any).appStore;
-    for (let attempt = 0; store?.GetAppOverviewByAppID(id)?.display_name !== data.title; attempt++) {
-      if (attempt === 24) throw Error(t("Steam ещё загружает ярлык"));
-      await new Promise(resolve => setTimeout(resolve, 200));
+  if (publishingIds.has(k)) return;
+  publishingIds.add(k);
+  try {
+    const data = await shortcut(k);
+    if (!data) return;
+    const apps = getSteamApps();
+    if (data.ids.length > 1)
+      throw Error(t("Найдено несколько ярлыков. Выбери один аккаунт Steam."));
+    let id = data.ids[0];
+    const created = !id;
+    if (!id) {
+      id = await apps.AddShortcut(data.title, data.exe, "", "");
+      if (!id) throw Error(t("Steam не создал ярлык"));
+      await linked(k, id, false);
     }
-  }
-  apps.SetShortcutExe(id, '"' + data.exe + '"');
-  apps.SetShortcutStartDir(
-    id,
-    '"' + data.exe.slice(0, data.exe.lastIndexOf("/")) + '"',
-  );
-  if (data.needs_cover || data.cover) {
-    let img = data.cover || capsule(data.title);
-    await apps.SetCustomArtworkForApp(
+    if (created || data.controls_pending) {
+      // Steam Input initially uses the executable basename (often "launch.sh") as its layout key.
+      await apps.SetShortcutName(id, data.title);
+      const store = (window as any).appStore;
+      for (let attempt = 0; store?.GetAppOverviewByAppID(id)?.display_name !== data.title; attempt++) {
+        if (attempt === 24) throw Error(t("Steam ещё загружает ярлык"));
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+    }
+    apps.SetShortcutExe(id, '"' + data.exe + '"');
+    apps.SetShortcutStartDir(
       id,
-      img,
-      img.startsWith("/9j/") ? "jpg" : "png",
-      0,
+      '"' + data.exe.slice(0, data.exe.lastIndexOf("/")) + '"',
     );
+    if (data.needs_cover || data.cover) {
+      let img = data.cover || capsule(data.title);
+      await apps.SetCustomArtworkForApp(
+        id,
+        img,
+        img.startsWith("/9j/") ? "jpg" : "png",
+        0,
+      );
+    }
+    if (data.menu_grip && (created || data.controls_pending)) await configureControls(k, id);
+    await linked(k, id, true);
+  } finally {
+    publishingIds.delete(k);
   }
-  if (data.menu_grip && (created || data.controls_pending)) await configureControls(k, id);
-  await linked(k, id, true);
 }
 // Decky can unmount the panel while its modal still owns the picker promise.
 function sessionValue<T>(initial: T) {
@@ -456,8 +473,10 @@ const lastFocus: Record<string, string> = {};
 let draftGeneration = 0;
 let pickerOpen = false;
 let cancelGuardUntil = 0;
+let migratedControls = false;
 const panel = {
   s: sessionValue<Snapshot>({ games: [], history: [] }),
+  covers: sessionValue<Record<string, string>>({}),
   stack: sessionValue<Screen[]>(["home"]),
   id: sessionValue(""),
   cfg: sessionValue<Config>({}),
@@ -477,6 +496,8 @@ const panel = {
 };
 function Panel() {
   useEffect(() => {
+    if (migratedControls) return;
+    migratedControls = true;
     void legacyControlIds().then(async ids => {
       for (const [k, id] of Object.entries(ids)) {
         try { await configureControls(k, id, true); }
@@ -485,7 +506,7 @@ function Panel() {
     }).catch(error => console.warn("Port Workshop controller migration", error));
   }, []);
   const [expandedPath, setExpandedPath] = useState("");
-  const [language, setLanguage] = useState(getLanguage);
+  const language = useSyncExternalStore(subscribeLanguage, getLanguage);
   const [s, S] = panel.s.useValue();
   const [stack, setStack] = panel.stack.useValue();
   const [id, I] = panel.id.useValue();
@@ -588,7 +609,9 @@ function Panel() {
       (el) => !el.closest('button:disabled,[aria-disabled="true"]'),
     );
     const row =
-      enabled.find((el) => el.dataset.pwLabel === lastFocus[view]) ||
+      (view !== "remove"
+        ? enabled.find((el) => el.dataset.pwLabel === lastFocus[view])
+        : undefined) ||
       enabled.find((el) => !el.dataset.pwLabel?.startsWith("‹")) ||
       enabled[0];
     const offset = restoreScroll.current;
@@ -604,17 +627,15 @@ function Panel() {
     setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
     T("");
   };
-  const publishing = useRef(false),
-    alive = useRef(true);
+  const alive = useRef(true);
   const refresh = useCallback(async () => {
     const next = await snapshot();
-    if (alive.current)
-      S({ ...next, games: next.games.filter((game) => game.supported) });
+    S({ ...next, games: next.games.filter((game) => game.supported) });
     return next;
   }, []);
   useEffect(() => {
     alive.current = true;
-    let timer: any;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       try {
         await refresh();
@@ -625,14 +646,21 @@ function Panel() {
       }
     };
     void recover()
-      .then(tick)
-      .catch((e) => T(String(e)));
+      .then(() => {
+        if (alive.current) void tick();
+      })
+      .catch((e) => {
+        if (alive.current) T(String(e));
+      });
     return () => {
       alive.current = false;
       clearTimeout(timer);
     };
   }, [refresh]);
-  const run = async (fn: () => Promise<any>, message = "") => {
+  useEffect(() => {
+    if (msg) scrollContainer.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }, [msg]);
+  const run = async (fn: () => Promise<unknown>, message = "") => {
     if (panel.busy.read()) return;
     B(true);
     T("");
@@ -650,24 +678,29 @@ function Panel() {
     .filter((x) => x.pending)
     .map((x) => x.id)
     .join(",");
-  const attempted = useRef("");
   useEffect(() => {
-    if (!pending) {
-      attempted.current = "";
-      return;
+    const pendingSet = new Set(pending ? pending.split(",") : []);
+    for (const key of Array.from(autoPublishAttempted)) {
+      if (!pendingSet.has(key)) autoPublishAttempted.delete(key);
     }
-    if (publishing.current || attempted.current === pending) return;
-    attempted.current = pending;
-    publishing.current = true;
+    const todo = Array.from(pendingSet).filter(
+      (key) => !autoPublishAttempted.has(key) && !publishingIds.has(key),
+    );
+    if (!todo.length) return;
+    todo.forEach((key) => autoPublishAttempted.add(key));
     (async () => {
-      try {
-        for (const key of pending.split(",")) await publish(key);
-        await refresh();
-      } catch (e) {
-        T(t("Ярлык: ") + String(e));
-      } finally {
-        publishing.current = false;
+      const failures: string[] = [];
+      for (const key of todo) {
+        try {
+          await publish(key);
+        } catch (e) {
+          failures.push(String(e));
+        }
       }
+      try {
+        await refresh();
+      } catch {}
+      if (failures.length) T(t("Ярлык: ") + failures[0]);
     })();
   }, [pending, refresh]);
   const g = s.games.find((x) => x.id === id);
@@ -695,7 +728,7 @@ function Panel() {
     return job ? t(actions[job.action]) + " · " + t(statuses[job.status]) : versionDescription(game);
   };
 
-  const [covers, setCovers] = useState<Record<string, string>>({});
+  const [covers, setCovers] = panel.covers.useValue();
   const installedKeys = installed.map((x) => x.id).join(",");
   useEffect(() => {
     let stale = false;
@@ -705,6 +738,7 @@ function Panel() {
           if (!stale) setCovers(data);
         })
         .catch(() => {});
+    else setCovers({});
     return () => {
       stale = true;
     };
@@ -753,10 +787,17 @@ function Panel() {
       : view === "history"
         ? jobs.find((j) => j.status === "running")
         : undefined;
+  const prevLogJobNum = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (!logJob) return;
+    if (!logJob) {
+      prevLogJobNum.current = undefined;
+      return;
+    }
     const number = logJob.num;
-    D("");
+    if (prevLogJobNum.current !== number) {
+      prevLogJobNum.current = number;
+      D("");
+    }
     let dead = false;
     let timer: ReturnType<typeof setTimeout>;
     async function fetchLog() {
@@ -797,7 +838,7 @@ function Panel() {
         f.kind === "folder" ? 1 : 0,
         start || (path.includes("/")
           ? path.slice(0, path.lastIndexOf("/")) || "/"
-          : "/home/deck"),
+          : s.home || "/home/deck"),
         true,
         true,
         undefined,
@@ -860,7 +901,7 @@ function Panel() {
   const openManagement = (screen: "saves" | "remove") => run(async () => {
     const data = await management(id);
     setManage(data);
-    setDestination(data.saves[0]);
+    setDestination(data.saves[0] ?? "");
     setImportSource("");
     go(screen);
   });
@@ -1107,6 +1148,7 @@ function Panel() {
       className="pw-panel"
       ref={navRoot}
       onFocusCapture={(e) => {
+        if (view === "remove") return;
         const row = e.target.querySelector?.<HTMLElement>("[data-pw-label]");
         if (row?.dataset.pwLabel) lastFocus[view] = row.dataset.pwLabel;
       }}
@@ -1288,18 +1330,20 @@ function Panel() {
                     onClick={() => go(key)}
                   />
                 ))}
-                <DropdownItem
-                  label={t("Язык интерфейса")}
-                  selectedOption={language}
-                  rgOptions={[
-                    { data: "en", label: "English" },
-                    { data: "ru", label: "Русский" },
-                  ]}
-                  onChange={(v) => {
-                    chooseLanguage(v.data);
-                    setLanguage(v.data);
-                  }}
-                />
+                <PanelSectionRow>
+                  <DropdownItem
+                    label={t("Язык интерфейса")}
+                    selectedOption={language}
+                    rgOptions={[
+                      { data: "en", label: "English" },
+                      { data: "ru", label: "Русский" },
+                    ]}
+                    onChange={(v) => {
+                      Object.keys(lastFocus).forEach((k) => delete lastFocus[k]);
+                      chooseLanguage(v.data);
+                    }}
+                  />
+                </PanelSectionRow>
               </>
             )}
             {(view === "switchFiles" || view === "wiiFiles") && (
@@ -1460,9 +1504,13 @@ function Panel() {
             {view === "saves" && g && (
               <>
                 <Info title={g.title} detail={t("Выберите сохранение в формате порта или папку с содержимым каталога сохранений. Перед импортом закройте игру.")} />
-                {manage.saves.length > 1 && <DropdownItem label={t("Куда импортировать")} selectedOption={destination}
-                  rgOptions={manage.saves.map(path => ({data: path, label: path.split("/").slice(-2).join("/")}))}
-                  onChange={choice => setDestination(choice.data)} />}
+                {manage.saves.length > 1 && (
+                  <PanelSectionRow>
+                    <DropdownItem label={t("Куда импортировать")} selectedOption={destination}
+                      rgOptions={manage.saves.map(path => ({data: path, label: path.split("/").slice(-2).join("/")}))}
+                      onChange={choice => setDestination(choice.data)} />
+                  </PanelSectionRow>
+                )}
                 <Row label={t("Каталог сохранений")} detail={destination} onClick={() =>
                   pick({key: "destination", label: "Каталог сохранений", kind: "folder", optional: false}, false,
                     path => {
@@ -1474,7 +1522,7 @@ function Panel() {
                   return <Row key={kind} label={t(label)} onClick={() => pick({key: "import", label, kind, optional: false}, false, setImportSource)} />;
                 })}
                 {importSource && <Info title={t("Источник")} detail={importSource} />}
-                <Row primary label={t("Импортировать")} disabled={!importSource || active || busy}
+                <Row primary label={t("Импортировать")} disabled={!importSource || !destination || active || busy}
                   detail={t("Совпадающие файлы будут заменены. Резервные копии хранятся в ~/.local/share/port-workshop/save-backups.")}
                   onClick={() => run(async () => {
                     await manageFiles(id, "import", destination, importSource);
@@ -1490,18 +1538,29 @@ function Panel() {
                 <Row label={t("Отмена")} onClick={back} />
                 <Row label={t("Переместить в корзину")} disabled={active || busy || !manage.files.length}
                   onClick={() => run(async () => {
-                    const apps = (window as any).SteamClient.Apps;
+                    const apps = getSteamApps();
                     if (typeof apps.RemoveShortcut !== "function") throw Error(t("Steam недоступен"));
                     const ids = await manageFiles(id, "remove", "", "") as number[];
                     setStack(["home", "library"]);
-                    await removeLinks(id, ids);
+                    try {
+                      await removeLinks(id, ids);
+                    } catch (e) {
+                      await refresh().catch(() => {});
+                      throw e;
+                    }
                   }, t("Игра удалена"))} />
               </>
             )}
             {view === "notes" && g && (
               <>
                 <Info title={g.title} detail={g.latest} />
-                <div className="pw-body">{g.notes}</div>
+                <Focusable
+                  tabIndex={0}
+                  onActivate={() => {}}
+                  style={{ maxHeight: "55vh", overflowY: "auto" }}
+                >
+                  <div className="pw-body">{g.notes}</div>
+                </Focusable>
               </>
             )}
             {view === "fileActions" && selectedFile && g && (
@@ -1601,47 +1660,53 @@ function Panel() {
                 {view === "files" && (
                   <>
                     {g.id === "botw" && (
-                      <DropdownItem
-                        label={t("Источник")}
-                        selectedOption={source}
-                        rgOptions={[
-                          { data: "base", label: t("Файл игры NSP/XCI") },
-                          { data: "dir", label: t("Папка с дампом игры") },
-                        ]}
-                        onChange={(v) => {
-                          setSource(v.data);
-                          setEditFile("");
-                        }}
-                      />
+                      <PanelSectionRow>
+                        <DropdownItem
+                          label={t("Источник")}
+                          selectedOption={source}
+                          rgOptions={[
+                            { data: "base", label: t("Файл игры NSP/XCI") },
+                            { data: "dir", label: t("Папка с дампом игры") },
+                          ]}
+                          onChange={(v) => {
+                            setSource(v.data);
+                            setEditFile("");
+                          }}
+                        />
+                      </PanelSectionRow>
                     )}
                     {g.id === "wind" && (
-                      <DropdownItem
-                        label={t("Источник")}
-                        selectedOption={source}
-                        rgOptions={[
-                          { data: "dir", label: t("Подготовленная папка") },
-                          { data: "archive", label: t("Архив или образ") },
-                        ]}
-                        onChange={(v) => {
-                          if (v.data === source) return;
-                          setSource(v.data);
-                        }}
-                      />
+                      <PanelSectionRow>
+                        <DropdownItem
+                          label={t("Источник")}
+                          selectedOption={source}
+                          rgOptions={[
+                            { data: "dir", label: t("Подготовленная папка") },
+                            { data: "archive", label: t("Архив или образ") },
+                          ]}
+                          onChange={(v) => {
+                            if (v.data === source) return;
+                            setSource(v.data);
+                          }}
+                        />
+                      </PanelSectionRow>
                     )}
                     {g.id === "triforce" && (
-                      <DropdownItem
-                        label={t("Источник")}
-                        selectedOption={source}
-                        rgOptions={[
-                          { data: "nup", label: t("Файл игры NUP") },
-                          { data: "dir", label: t("Папка с дампом игры") },
-                        ]}
-                        onChange={(v) => {
-                          if (v.data === source) return;
-                          setSource(v.data);
-                          setEditFile("");
-                        }}
-                      />
+                      <PanelSectionRow>
+                        <DropdownItem
+                          label={t("Источник")}
+                          selectedOption={source}
+                          rgOptions={[
+                            { data: "nup", label: t("Файл игры NUP") },
+                            { data: "dir", label: t("Папка с дампом игры") },
+                          ]}
+                          onChange={(v) => {
+                            if (v.data === source) return;
+                            setSource(v.data);
+                            setEditFile("");
+                          }}
+                        />
+                      </PanelSectionRow>
                     )}
                     {fieldRows.filter((f) => !isAdditional(f)).map(renderFile)}
                     {additional.length > 0 && (
@@ -1708,9 +1773,10 @@ function Panel() {
                         onClick={() =>
                           run(async () => {
                             await save(id, submitted);
-                            setStack((st) =>
-                              st.slice(0, st.lastIndexOf("game") + 1),
-                            );
+                            setStack((st) => {
+                              const idx = st.lastIndexOf("game");
+                              return idx >= 0 ? st.slice(0, idx + 1) : ["home"];
+                            });
                           }, t("Параметры сохранены"))
                         }
                       />
@@ -1939,12 +2005,18 @@ function Panel() {
                   onClick={() => setShowLog(!showLog)}
                 />
                 {showLog && (
-                  <div className="pw-body">
-                    {details ||
-                      (job.status === "queued"
-                        ? t("Ожидает своей очереди")
-                        : t("Пока нет вывода"))}
-                  </div>
+                  <Focusable
+                    tabIndex={0}
+                    onActivate={() => {}}
+                    style={{ maxHeight: "48vh", overflowY: "auto" }}
+                  >
+                    <div className="pw-body">
+                      {details ||
+                        (job.status === "queued"
+                          ? t("Ожидает своей очереди")
+                          : t("Пока нет вывода"))}
+                    </div>
+                  </Focusable>
                 )}
               </>
             )}
@@ -1969,6 +2041,7 @@ function WorkshopIcon() {
   );
 }
 function WorkshopTitle() {
+  useSyncExternalStore(subscribeLanguage, getLanguage);
   const [stack, setStack] = panel.stack.useValue();
   const home = stack[stack.length - 1] === "home";
   return (

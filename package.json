@@ -1,9 +1,11 @@
 {
   "name": "port-workshop",
-  "version": "0.2.35",
+  "version": "0.2.36",
+  "private": true,
   "type": "module",
   "scripts": {
-    "build": "rollup -c"
+    "build": "rollup -c",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@decky/api": "^1.1.3",

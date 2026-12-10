@@ -4,7 +4,6 @@ import json
 import os
 import sys
 import subprocess
-from functools import lru_cache
 from contextlib import closing
 from pathlib import Path
 
@@ -21,12 +20,18 @@ def user_session_env():
     env = os.environ.copy()
     runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     env["XDG_RUNTIME_DIR"] = runtime
-    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={runtime}/bus")
+    if not env.get("DBUS_SESSION_BUS_ADDRESS"):
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={runtime}/bus"
     return env
 
 
-@lru_cache(maxsize=96)
+_THUMB_CACHE = {}
+
+
 def cover_thumbnail(path, mtime):
+    key = (str(path), mtime)
+    if key in _THUMB_CACHE:
+        return _THUMB_CACHE[key]
     try:
         result = subprocess.run(
             [
@@ -55,7 +60,13 @@ def cover_thumbnail(path, mtime):
             timeout=5,
             check=True,
         )
-        return "data:image/jpeg;base64," + base64.b64encode(result.stdout).decode()
+        if not result.stdout:
+            return ""
+        encoded = "data:image/jpeg;base64," + base64.b64encode(result.stdout).decode()
+        if len(_THUMB_CACHE) >= 96:
+            _THUMB_CACHE.pop(next(iter(_THUMB_CACHE)))
+        _THUMB_CACHE[key] = encoded
+        return encoded
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -93,14 +104,14 @@ def console_paths():
 
 
 def build_config(k, raw, old, shared, updating=False):
-    requested = {**old.get("config", {}), **raw}
+    requested = {**old.get("config", {}), **(raw or {})}
     inherited = []
     for spec in PORTS[k]["inputs"]:
         key = spec.rstrip("?")
         if key not in CONSOLE_FIELDS or requested.get(key, INHERIT) != INHERIT:
             continue
         inherited.append(key)
-        applicable = key != "common_key" or requested.get("archive", "").lower().endswith((".wud", ".wux"))
+        applicable = key != "common_key" or (requested.get("archive") or "").lower().endswith((".wud", ".wux"))
         if k == "botw" and not requested.get("base"):
             applicable = False
         requested[key] = shared.get(key, "") if applicable else ""
@@ -155,7 +166,7 @@ class Plugin:
                     supported=p["asset"] != "windows",
                 )
             )
-        return dict(games=rows, history=records(), consoleFiles=console_paths(), removedLinks=read("settings", "removed_links"))
+        return dict(games=rows, history=records(), consoleFiles=console_paths(), removedLinks=read("settings", "removed_links"), home=str(HOME))
 
     async def set_console_file(self, key, value):
         if key not in CONSOLE_FIELDS:
@@ -210,25 +221,31 @@ class Plugin:
         if k not in PORTS or action not in ("import", "remove") or os.geteuid() == 0:
             raise ValueError("Invalid game file action")
         async with self.lock:
-            with closing(db()) as conn, conn:
-                conn.execute("BEGIN IMMEDIATE")
-                if conn.execute("SELECT 1 FROM jobs WHERE status IN ('queued','running')").fetchone():
-                    raise ValueError("Дождись завершения текущей очереди")
+            def _prepare():
+                with closing(db()) as conn:
+                    if conn.execute("SELECT 1 FROM jobs WHERE status IN ('queued','running')").fetchone():
+                        raise ValueError("Дождись завершения текущей очереди")
                 old = detect(k)
                 if not old:
                     raise ValueError("Game is not installed")
                 paths = game_files.targets(k, old) + [Path(old["folder"]), Path(old["launch"])]
-                await asyncio.to_thread(game_files.ensure_closed, [p.resolve() for p in paths])
-                if action == "import":
-                    return await asyncio.to_thread(game_files.import_save, k, old, target, source)
-                ids = existing_id(k) or old.get("ids", [])
-                await asyncio.to_thread(game_files.uninstall, k, old)
+                game_files.ensure_closed([p.resolve() for p in paths])
+                return old
+
+            old = await asyncio.to_thread(_prepare)
+            if action == "import":
+                return await asyncio.to_thread(game_files.import_save, k, old, target, source)
+            ids = await asyncio.to_thread(lambda: existing_id(k) or old.get("ids", []))
+            await asyncio.to_thread(game_files.uninstall, k, old)
+            with closing(db()) as conn, conn:
+                conn.execute("BEGIN IMMEDIATE")
                 conn.execute("DELETE FROM records WHERE id=?", (k,))
-                pending = read("settings", "removed_links")
+                row = conn.execute("SELECT value FROM settings WHERE id='removed_links'").fetchone()
+                pending = json.loads(row[0]) if row else {}
                 if ids:
                     pending[k] = ids
                     conn.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", ("removed_links", json.dumps(pending)))
-                return ids
+            return ids
 
     async def finish_removal(self, k):
         async with self.lock:
@@ -260,7 +277,7 @@ class Plugin:
                         raise ValueError(
                             "Режим установки не подходит: " + PORTS[k]["name"]
                         )
-                    values, inherited = build_config(k, config.get(k, {}), old, console_paths(), updating=action == "update")
+                    values, inherited = build_config(k, (config or {}).get(k) or {}, old, console_paths(), updating=action == "update")
                     cur = c.execute(
                         "INSERT INTO jobs(game,action,status,old,new,note) VALUES (?,?, 'queued',?,'','')",
                         (k, action, old.get("version", "")),
@@ -270,27 +287,32 @@ class Plugin:
                     )
             path = DATA / f"queue-{items[0]['num']}.json"
             atomic(path, json.dumps(items))
+            session_env = user_session_env()
             try:
                 proc = await asyncio.create_subprocess_exec(
                     "systemd-run",
                     "--user",
                     "--collect",
                     "--setenv=HOME=" + str(HOME),
-                    "--unit=port-workshop-build",
+                    f"--unit=port-workshop-build-{items[0]['num']}",
                     "--setenv=DISPLAY=" + os.environ.get("DISPLAY", ":0"),
-                    "--setenv=XDG_RUNTIME_DIR=/run/user/" + str(os.getuid()),
+                    "--setenv=XDG_RUNTIME_DIR=" + session_env["XDG_RUNTIME_DIR"],
                     "/usr/bin/python3",
                     "-u",
                     str(MOD / "worker.py"),
                     str(path),
-                    env=user_session_env(),
+                    env=session_env,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.STDOUT,
                 )
-                msg, _ = await proc.communicate()
+                msg, _ = await asyncio.wait_for(proc.communicate(), timeout=30)
                 if proc.returncode:
-                    raise RuntimeError(msg.decode())
+                    raise RuntimeError(msg.decode(errors="replace"))
             except Exception as e:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
                 with closing(db()) as c, c:
                     c.executemany(
                         "UPDATE jobs SET status='error',note=? WHERE num=?",
@@ -304,8 +326,17 @@ class Plugin:
         if not p.exists():
             return ""
         with p.open("rb") as f:
-            f.seek(max(0, p.stat().st_size - 4000))
-            return f.read().decode(errors="replace")
+            size = p.stat().st_size
+            offset = max(0, size - 4000)
+            f.seek(offset)
+            raw = f.read()
+            if offset > 0:
+                # Skip leading UTF-8 continuation bytes so multibyte characters are not split.
+                i = 0
+                while i < len(raw) and (raw[i] & 0xC0) == 0x80:
+                    i += 1
+                raw = raw[i:]
+            return raw.decode("utf-8", errors="replace")
 
     async def legacy_control_ids(self):
         result = {}
@@ -331,12 +362,13 @@ class Plugin:
         image = ""
         if cover:
             p = Path(cover)
-            if p.stat().st_size > 12 * 1024 * 1024:
-                raise ValueError("Обложка больше 12 МБ")
-            raw = p.read_bytes()
-            if not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
-                raise ValueError("Нужна обложка PNG или JPEG")
-            image = base64.b64encode(raw).decode()
+            if p.is_file():
+                if p.stat().st_size > 12 * 1024 * 1024:
+                    raise ValueError("Обложка больше 12 МБ")
+                raw = p.read_bytes()
+                if not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+                    raise ValueError("Нужна обложка PNG или JPEG")
+                image = base64.b64encode(raw).decode()
         return dict(
             title=PORTS[k]["name"],
             exe=r["launch"],
@@ -348,27 +380,37 @@ class Plugin:
         )
 
     async def linked(self, k, appid, done):
-        r = read("records", k)
-        r.setdefault("needs_cover", not bool(r.get("ids")))
-        r.update(ids=[int(appid)], link_pending=not done, controls_pending=not done)
-        put("records", k, r)
+        if k not in PORTS:
+            return False
+        async with self.lock:
+            r = read("records", k)
+            if not r or not r.get("launch"):
+                return False
+            r.setdefault("needs_cover", not bool(r.get("ids")))
+            r.update(ids=[int(appid)], link_pending=not done, controls_pending=not done)
+            put("records", k, r)
         return True
 
     async def recover(self):
-        # Only mark interrupted jobs after checking the transient unit.
-        p = await asyncio.create_subprocess_exec(
-            "systemctl",
-            "--user",
-            "is-active",
-            "port-workshop-build.service",
-            env=user_session_env(),
-            stderr=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-        )
-        out, _ = await p.communicate()
-        if out.strip() in (b"inactive", b"failed", b"unknown"):
-            with closing(db()) as c, c:
-                c.execute(
-                    "UPDATE jobs SET status='error',note='Сборка прервана. Доступен повтор.' WHERE status IN ('queued','running')"
-                )
+        # Only mark interrupted jobs after checking active transient build units.
+        async with self.lock:
+            p = await asyncio.create_subprocess_exec(
+                "systemctl",
+                "--user",
+                "list-units",
+                "--type=service",
+                "--state=activating,active,reloading",
+                "--no-legend",
+                "--no-pager",
+                "port-workshop-build*.service",
+                env=user_session_env(),
+                stderr=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+            )
+            out, _ = await asyncio.wait_for(p.communicate(), timeout=15)
+            if p.returncode == 0 and not out.strip():
+                with closing(db()) as c, c:
+                    c.execute(
+                        "UPDATE jobs SET status='error',note='Сборка прервана. Доступен повтор.' WHERE status IN ('queued','running')"
+                    )
         return True

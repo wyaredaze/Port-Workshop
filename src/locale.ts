@@ -8,12 +8,21 @@ function readLanguage(): Language {
   return navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en";
 }
 let language = readLanguage();
+const languageListeners = new Set<() => void>();
 export const getLanguage = () => language;
+export function subscribeLanguage(listener: () => void) {
+  languageListeners.add(listener);
+  return () => {
+    languageListeners.delete(listener);
+  };
+}
 export function chooseLanguage(value: Language) {
+  if (language === value) return;
   language = value;
   try {
     localStorage.setItem(storageKey, value);
   } catch {}
+  languageListeners.forEach((notify) => notify());
 }
 const english: Record<string, string> = {
   "Выберите подпапку каталога сохранений игры": "Choose a folder inside this game’s save directory",
@@ -356,17 +365,52 @@ const english: Record<string, string> = {
   "Выбрано: {0} из {1}": "Selected: {0} of {1}",
   "Игр в очереди: {0}": "Games to queue: {0}",
   "Язык интерфейса": "Interface language",
+  "Выбери файл NSP/XCI или папку с дампом игры": "Choose an NSP/XCI file or a game dump folder",
+  "Некорректный архив nsromexefs": "Invalid nsromexefs archive",
+  "Дамп должен содержать Breath of the Wild для Nintendo Switch": "The dump must contain Breath of the Wild for Nintendo Switch",
+  "В архиве отсутствует установщик": "Installer is missing from the archive",
+};
+const russian: Record<string, string> = {
+  "Close the game before managing its files": "Закройте игру перед управлением её файлами",
+  "Finish removing the Steam shortcut in My games": "Завершите удаление ярлыка Steam в разделе «Мои игры»",
+  "The save folder is empty": "Папка сохранений пуста",
+  "Game is not installed": "Игра не установлена",
+  "Unknown save destination": "Неизвестный каталог сохранений",
+  "Select an existing save file or folder": "Выберите существующий файл или папку сохранений",
+  "Choose a backup outside the destination": "Выберите резервную копию вне каталога назначения",
+  "No installation files found": "Файлы установки не найдены",
+  "Save files must be regular files or folders": "Файлы сохранений должны быть обычными файлами или папками",
+  "Save folder is too large to import": "Папка сохранений слишком большая для импорта",
+  "Not enough free disk space for save backup": "Недостаточно свободного места на диске для резервной копии сохранений",
+  "Invalid game file action": "Недопустимое действие с файлами игры",
+  "Unknown console field": "Неизвестное поле общих файлов консоли",
+  "Unknown controller profile": "Неизвестный профиль контроллера",
+  "Steam Deck gamepad template not found": "Шаблон геймпада Steam Deck не найден",
+  "Unrecognized Steam Deck gamepad template": "Нераспознанный шаблон геймпада Steam Deck",
+  "Unrecognized Steam Deck grip mapping": "Нераспознанная разметка лепестков Steam Deck",
+  "Unexpected symlink in Steam controller templates": "Обнаружена неожиданная символическая ссылка в шаблонах контроллера Steam",
+  "Unexpected installation path": "Неожиданный путь установки",
+  "Only HTTPS URLs are allowed": "Разрешены только HTTPS-адреса",
+  "Refused non-HTTPS redirect": "Отклонён переход на небезопасный адрес (не HTTPS)",
+  "Remote JSON response is too large": "Ответ удалённого сервера слишком велик",
+  "Invalid release asset URL": "Некорректный адрес пакета релиза",
+  "Invalid release asset size": "Некорректный размер пакета релиза",
+  "Invalid SMS Launcher release tag": "Некорректный тег релиза SMS Launcher",
+  "Invalid SMS Launcher game release": "Некорректный манифест релиза SMS Launcher",
+  "Installed revision is outside the stable update path.": "Установленная ревизия находится вне стабильной ветки обновлений.",
 };
 export function t(key: string, ...values: (string | number)[]) {
   const text = language === "en" ? (english[key] ?? key) : key;
   return values.length
-    ? text.replace(/\{(\d+)\}/g, (_, i) => String(values[Number(i)]))
+    ? text.replace(/\{(\d+)\}/g, (_, i) => String(values[Number(i)] ?? ""))
     : text;
 }
 export function diagnostic(message: string): string {
-  if (language === "ru") return message;
-  const match = message.match(/^(.*?(?:Error|Exception): )(.+)$/);
+  const match = message.match(/^(.*?(?:Error|Exception): )([\s\S]+)$/);
   if (match) return match[1] + diagnostic(match[2]);
+  if (language === "ru") {
+    return russian[message] ?? message;
+  }
   if (english[message]) return english[message];
   for (const prefix of [
     "Проверь путь: ",

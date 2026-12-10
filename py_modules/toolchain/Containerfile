@@ -1,3 +1,4 @@
 FROM docker.io/library/debian:bookworm
+ARG DEBIAN_FRONTEND=noninteractive
 RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends build-essential g++-multilib git cmake ninja-build clang python3 rsync patch ca-certificates pkg-config libsdl2-dev libgl-dev libegl-dev libsdl2-2.0-0:i386 libgl1:i386 libegl1:i386 libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxkbcommon-dev libwayland-dev libasound2-dev curl && rm -rf /var/lib/apt/lists/*
 ENV CC=clang CXX=clang++
